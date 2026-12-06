@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>制霸新手村的骷髅怪 · 扫雷掉宝版 v4.0.0 预览</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0d0f18; display: flex; flex-direction: column; align-items: center; min-height: 100vh; font-family: sans-serif; }
+  .bar { width: 100%; max-width: 480px; padding: 10px 14px; color: #8a90a8; font-size: 12px; display: flex; justify-content: space-between; }
+  .bar b { color: #ffc107; }
+  canvas { box-shadow: 0 0 40px rgba(0,0,0,0.6); touch-action: none; }
+  .hint { color: #6b7099; font-size: 11px; text-align: center; padding: 10px; max-width: 480px; }
+</style>
+</head>
+<body>
+  <div class="bar"><span>扫雷掉宝版 <b>v4.0.0</b> · 浏览器预览</span><span>微信端广告位已复用，预览端为模拟</span></div>
+  <!-- 游戏逻辑：game.js 内含 IS_WX 检测，浏览器下自动创建 canvas 并绑定鼠标事件 -->
+  <script src="../game.js"></script>
+  <div class="hint">操作：左键挖格 / 右键或长按插旗 · 主题融合版（雷=骷髅怪）</div>
+</body>
+</html>
