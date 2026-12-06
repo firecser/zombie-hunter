@@ -1,4 +1,5 @@
-// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.0.0
+// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.1.0
+// v4.1.0：羊了个羊式关卡结构（教学关必过 + 第2关21%雷密度陡坡 + 第3关起阶梯 + 近失结算）
 // 主题融合：名字保留「制霸新手村的骷髅怪」，玩法为扫雷+随机掉宝
 // 骷髅怪题材包装：雷=骷髅怪、挖格=驱散、掉宝=装备碎片、棋盘=新手村
 // 基于 原生 Canvas 2D，双端适配（微信 wx.* / 浏览器预览）
@@ -30,7 +31,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '4.0.0',
+    version: '4.1.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '在新手村驱散骷髅怪，翻开地块收集装备碎片，挑战更高难度的村庄地图。'
@@ -96,6 +97,25 @@ const LOOT_TABLE = [
     { id:'gem500', name:'钻石×500', rarity:3, type:'gem', amount:500 }
 ];
 
+// ==================== 关卡模式（羊了个羊式：教学关 + 陡坡 + 阶梯）====================
+// 第1关 教学关 5×5/3雷 必过（踩雷不死）；第2关 21% 雷密度陡坡；第3关起阶梯上升
+const LADDER = [
+    null,                                                        // 占位 index0
+    { name: '新手教学', cols: 5,  rows: 5,  mines: 3  },         // 第1关：教学，踩雷不死
+    { name: '广场风暴', cols: 12, rows: 12, mines: 30 },         // 第2关：险中求胜(21%)
+    { name: '村口空地', cols: 9,  rows: 9,  mines: 12 },         // 第3关起：阶梯
+    { name: '村中广场', cols: 12, rows: 12, mines: 26 },
+    { name: '村后墓地', cols: 16, rows: 16, mines: 48 }
+];
+function levelCfg(n) {
+    let name, cols, rows, mines;
+    if (n <= LADDER.length - 1) { const L = LADDER[n]; name = L.name; cols = L.cols; rows = L.rows; mines = L.mines; }
+    else { name = '无尽墓地'; cols = 16; rows = 16; mines = Math.min(58, 48 + (n - 5) * 2); }
+    const desc = n === 1 ? cols + '×' + rows + ' · ' + mines + '只骷髅 · 不会失败'
+                         : cols + '×' + rows + ' · ' + mines + '只骷髅';
+    return { key: 'l' + n, name, cols, rows, mines, desc };
+}
+
 // ==================== 音效（Web Audio 合成，浏览器/微信通用）====================
 const AudioFX = {
     ctx: null,
@@ -133,16 +153,24 @@ function freshPlayer() {
         activeSkin: 'default',
         codex: {},                            // 图鉴：id -> 收集数量
         best: { easy: 0, mid: 0, hard: 0 },   // 各难度最佳用时（秒）
-        dailyLast: 0
+        dailyLast: 0,
+        level: 1,                             // 关卡模式：当前进行到的关卡（解锁进度）
+        maxLevel: 1                           // 历史最高到达关卡
     };
 }
 let player = safeGet('player', null) || freshPlayer();
+if (!player.level) player.level = 1;          // v4.0.0 老档迁移
+if (!player.maxLevel) player.maxLevel = 1;
 function savePlayer() { safeSet('player', player); }
 
 // ==================== 状态机 ====================
 let scene = 'menu'; // menu / game / result
 let board = [];     // 二维数组 { mine, open, flag, adj, count }
 let curDiff = 0;
+let LVL = null;             // 关卡模式当前配置；null = 自由难度模式
+let curLevel = 1;           // 关卡模式：本局关卡号
+let curMode = 'level';      // 'level' | 'free'
+function CD() { return LVL || DIFFICULTY[curDiff]; }   // 当前局配置统一入口
 let gameStartAt = 0, elapsed = 0;
 let openedCount = 0, totalSafe = 0;
 let flagsPlaced = 0;
@@ -233,8 +261,7 @@ function showRewardedAd(onReward, slot) {
 }
 
 // ==================== 棋盘逻辑 ====================
-function buildBoard(diff) {
-    const d = DIFFICULTY[diff];
+function buildBoard(d) {
     const grid = [];
     for (let r = 0; r < d.rows; r++) {
         const row = [];
@@ -244,7 +271,7 @@ function buildBoard(diff) {
     return grid;
 }
 function placeMines(safeR, safeC) {
-    const d = DIFFICULTY[curDiff];
+    const d = CD();
     let placed = 0;
     while (placed < d.mines) {
         const r = (Math.random() * d.rows) | 0, c = (Math.random() * d.cols) | 0;
@@ -260,29 +287,50 @@ function placeMines(safeR, safeC) {
     }
 }
 function forEachNeighbor(r, c, fn) {
-    const d = DIFFICULTY[curDiff];
+    const d = CD();
     for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
         if (dr === 0 && dc === 0) continue;
         const rr = r + dr, cc = c + dc;
         if (rr >= 0 && rr < d.rows && cc >= 0 && cc < d.cols) fn(rr, cc);
     }
 }
-function startGame(diff) {
-    scene = 'game'; curDiff = diff;
-    board = buildBoard(diff);
+// 拆除指定格的骷髅怪（教学保护/保险针/复活共用），并正确修正邻接数（v4.0.0 原实现为脏值，此处修复）
+function defuseMine(r, c) {
+    board[r][c].mine = false; board[r][c].adj = 0;
+    forEachNeighbor(r, c, (nr, nc) => { if (!board[nr][nc].mine) board[nr][nc].adj--; });
+    board[r][c].open = true; openedCount++;
+}
+function computeCellSize() {
+    const d = CD();
+    const topH = 220, botH = 120;
+    const availW = screenWidth - 24, availH = screenHeight - topH - botH;
+    const size = Math.floor(Math.min(availW / d.cols, availH / d.rows));
+    d.cell = size;
+}
+function startGame(diff) {      // 自由模式入口
+    curMode = 'free'; LVL = null;
+    startCore(DIFFICULTY[diff]);
+}
+function startLevel(n) {        // 关卡模式入口
+    curMode = 'level'; curLevel = n;
+    LVL = levelCfg(n);
+    startCore(LVL);
+}
+function startCore(d) {
+    scene = 'game';
+    board = buildBoard(d);
     firstClick = true; openedCount = 0; flagsPlaced = 0;
     gameOverWin = false; reviveUsed = 0; doubleGoldUsed = false;
     lootPopups = []; toastMsg = null;
     gameStartAt = Date.now();
-    const d = DIFFICULTY[diff]; totalSafe = d.cols * d.rows - d.mines;
+    totalSafe = d.cols * d.rows - d.mines;
     computeCellSize();
 }
 function computeCellSize() {
-    const d = DIFFICULTY[curDiff];
+    const d = CD();
     const topH = 220, botH = 120;
     const availW = screenWidth - 24, availH = screenHeight - topH - botH;
     const size = Math.floor(Math.min(availW / d.cols, availH / d.rows));
-    DIFFICULTY.forEach(x => x.cell = size);
     d.cell = size;
 }
 function openCell(r, c) {
@@ -307,12 +355,16 @@ function floodOpen(r, c) {
     }
 }
 function hitMine(r, c) {
+    // 教学关不死：免费拆除，保证"第1关必过"
+    if (curMode === 'level' && curLevel === 1) {
+        defuseMine(r, c);
+        toastMsg = { text: '教学保护：它只是吓唬你，继续！', until: Date.now() + 1600 };
+        savePlayer(); checkWin(); return;
+    }
     // 保险针自动抵挡
     if (player.items.insure > 0) {
         player.items.insure--;
-        board[r][c].mine = false; board[r][c].adj = 0;
-        forEachNeighbor(r, c, (nr, nc) => { if (board[nr][nc].mine) board[nr][nc].adj = 0; });
-        board[r][c].open = true; openedCount++;
+        defuseMine(r, c);
         toastMsg = { text: '保险针挡下骷髅怪！', until: Date.now() + 1600 };
         AudioFX.beep(180, 0.2, 'square', 0.08);
         savePlayer(); checkWin(); return;
@@ -321,9 +373,7 @@ function hitMine(r, c) {
     if (reviveUsed < 2) {
         showRewardedAd(() => {
             reviveUsed++;
-            board[r][c].mine = false; board[r][c].adj = 0;
-            forEachNeighbor(r, c, (nr, nc) => { if (board[nr][nc].mine) board[nr][nc].adj = 0; });
-            board[r][c].open = true; openedCount++;
+            defuseMine(r, c);
             toastMsg = { text: '复活成功，继续驱散！', until: Date.now() + 1600 };
             checkWin();
         }, 'revive');
@@ -347,11 +397,20 @@ function endGame(win) {
     elapsed = Math.floor((Date.now() - gameStartAt) / 1000);
     if (win) {
         AudioFX.win();
-        const d = DIFFICULTY[curDiff].key;
-        if (!player.best[d] || elapsed < player.best[d]) player.best[d] = elapsed;
+        const bk = CD().key;
+        if (bk === 'easy' || bk === 'mid' || bk === 'hard') {
+            if (!player.best[bk] || elapsed < player.best[bk]) player.best[bk] = elapsed;
+        }
+        // 关卡模式通关：解锁下一关
+        if (curMode === 'level' && curLevel === player.level && player.level < 999) {
+            player.level++;
+            if (player.level > player.maxLevel) player.maxLevel = player.level;
+            toastMsg = { text: '解锁第 ' + player.level + ' 关！', until: Date.now() + 2400 };
+        }
         savePlayer();
     } else AudioFX.boom();
-    track('game_end', { diff: curDiff, win: win ? 1 : 0, sec: elapsed });
+    track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed });
+    if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSafe - openedCount });
 }
 
 // ==================== 掉宝系统 ====================
@@ -366,7 +425,7 @@ function rollLoot(r, c) {
     grantLoot(item, r, c);
 }
 function grantLoot(item, r, c) {
-    const d = DIFFICULTY[curDiff];
+    const d = CD();
     const ox = 12 + c * d.cell + d.cell / 2;
     const oy = 220 + r * d.cell + d.cell / 2;
     lootPopups.push({ x: ox, y: oy, text: '+' + item.name, color: RARITY_COLOR[item.rarity], until: Date.now() + 1400 });
@@ -397,7 +456,7 @@ function grantLoot(item, r, c) {
 
 // ==================== 输入 ====================
 function cellAt(x, y) {
-    const d = DIFFICULTY[curDiff];
+    const d = CD();
     const bx = 12, by = 220;
     if (x < bx || y < by) return null;
     const c = Math.floor((x - bx) / d.cell), r = Math.floor((y - by) / d.cell);
@@ -435,7 +494,7 @@ function useItem(idx) {
         doubleGoldUsed = true; player.items[key]--;
         toastMsg = { text: '本局掉率翻倍！', until: Date.now() + 1600 };
     } else if (key === 'hint') {
-        for (let r = 0; r < DIFFICULTY[curDiff].rows; r++) for (let c = 0; c < DIFFICULTY[curDiff].cols; c++) {
+        for (let r = 0; r < CD().rows; r++) for (let c = 0; c < CD().cols; c++) {
             if (!board[r][c].open && !board[r][c].mine) { toggleFlag(r, c); player.items[key]--; toastMsg = { text: '标记一个安全格', until: Date.now() + 1400 }; return; }
         }
     } else if (key === 'xray') {
@@ -443,7 +502,7 @@ function useItem(idx) {
         xrayUntil = Date.now() + 2000; player.items[key]--;
     } else if (key === 'sweeper') {
         let done = false;
-        for (let r = 0; r < DIFFICULTY[curDiff].rows && !done; r++) for (let c = 0; c < DIFFICULTY[curDiff].cols && !done; c++) {
+        for (let r = 0; r < CD().rows && !done; r++) for (let c = 0; c < CD().cols && !done; c++) {
             if (!board[r][c].open && !board[r][c].mine) { floodOpen(r, c); done = true; }
         }
         player.items[key]--; checkWin();
@@ -455,11 +514,29 @@ let xrayUntil = 0;
 // ==================== 菜单/结算按钮布局 ====================
 function menuButtons() {
     const bw = 220, bh = 56, cx = screenWidth / 2;
-    const sy = 300;
-    return DIFFICULTY.map((d, i) => ({ x: cx - bw / 2, y: sy + i * (bh + 16), w: bw, h: bh, diff: i, label: d.name, sub: d.desc }));
+    const sy = 290;
+    const btns = [];
+    // 关卡主按钮（第1关教学 → 第2关陡坡 → 阶梯）
+    const lv = levelCfg(player.level);
+    btns.push({
+        x: cx - bw / 2, y: sy, w: bw, h: bh, kind: 'level',
+        label: '第 ' + player.level + ' 关 · ' + lv.name, sub: lv.desc
+    });
+    // 自由挑战三档（v4.0.0 经典模式保留）
+    DIFFICULTY.forEach((d, i) => btns.push({
+        x: cx - bw / 2, y: sy + (bh + 14) * (i + 1), w: bw, h: bh, kind: 'free', diff: i,
+        label: '自由 · ' + d.name, sub: d.desc
+    }));
+    return btns;
 }
 function menuTap(x, y) {
-    for (const b of menuButtons()) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { startGame(b.diff); return; }
+    for (const b of menuButtons()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            if (b.kind === 'level') startLevel(player.level);
+            else startGame(b.diff);
+            return;
+        }
+    }
     // 底部：图鉴 / 每日宝箱
     const by = screenHeight - 150;
     if (y >= by && y <= by + 44) {
@@ -478,14 +555,18 @@ function dailyChest() {
 function resultTap(x, y) {
     const bw = 200, bh = 52, cx = screenWidth / 2;
     const sy = screenHeight / 2 + 60;
-    if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= sy && y <= sy + bh) { startGame(curDiff); return; }
+    if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= sy && y <= sy + bh) {
+        if (curMode === 'level') startLevel(curLevel); else startGame(curDiff);
+        return;
+    }
     if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= sy + bh + 14 && y <= sy + 2 * bh + 14) { scene = 'menu'; return; }
     // 双倍金币（仅胜利）
     if (gameOverWin && !doubleGoldUsed) {
         const dy = sy + 2 * bh + 28;
         if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= dy && y <= dy + bh) {
             showRewardedAd(() => {
-                const bonus = Math.floor((player.best[DIFFICULTY[curDiff].key] || 60) * 7);
+                const bk = CD().key;
+                const bonus = Math.floor((player.best[bk] || 60) * 7);
                 player.coins += bonus; doubleGoldUsed = true; savePlayer();
                 toastMsg = { text: '双倍金币 +' + bonus, until: Date.now() + 2000 };
             }, 'double_gold');
@@ -548,11 +629,11 @@ function drawMenu() {
     drawButton({ x: 20, y: by, w: 130, h: 44, label: '图鉴' }, false);
     drawButton({ x: screenWidth - 150, y: by, w: 130, h: 44, label: '每日宝箱' }, true);
     ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = '11px sans-serif';
-    ctx.fillText('长按格子插旗 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20);
+    ctx.fillText('长按格子插旗 · 关卡+自由模式 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20);
 }
 function drawGame() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
-    const d = DIFFICULTY[curDiff];
+    const d = CD();
     // HUD
     ctx.fillStyle = '#ffc107'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = 'bold 16px sans-serif';
     ctx.fillText('金币 ' + player.coins, 12, 30);
@@ -616,7 +697,11 @@ function drawResult() {
     ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 30px sans-serif';
     ctx.fillText(gameOverWin ? '村庄已净化！' : '被骷髅怪抓住了', screenWidth / 2, screenHeight / 2 - 90);
     ctx.fillStyle = '#fff'; ctx.font = '16px sans-serif';
-    ctx.fillText('用时 ' + elapsed + 's · 难度 ' + DIFFICULTY[curDiff].name, screenWidth / 2, screenHeight / 2 - 50);
+    ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'level' ? '第' + curLevel + '关 ' : '') + CD().name, screenWidth / 2, screenHeight / 2 - 50);
+    if (!gameOverWin) {   // 近失结算：差几格就赢，强化"差一点"
+        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 15px sans-serif';
+        ctx.fillText('还差 ' + (totalSafe - openedCount) + ' 格就净化完成！', screenWidth / 2, screenHeight / 2 - 74);
+    }
     ctx.fillStyle = '#b8c0cc'; ctx.font = '14px sans-serif';
     ctx.fillText('金币 ' + player.coins + ' · 钻石 ' + player.gems, screenWidth / 2, screenHeight / 2 - 24);
     const bw = 200, bh = 52, cx = screenWidth / 2, sy = screenHeight / 2 + 20;
