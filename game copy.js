@@ -1,4 +1,6 @@
-// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.1.0
+// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.0
+// v4.2.0：搜打撤掉宝重构——掉具体物品(20种×6品质)、局外估值、单局最佳评分
+//   带出规则(界面传达,不靠文字)：撤离保底条实时可视化 / 失败结算战利品分家 / 胜利×1.5跳字
 // v4.1.0：羊了个羊式关卡结构（教学关必过 + 第2关21%雷密度陡坡 + 第3关起阶梯 + 近失结算）
 // 主题融合：名字保留「制霸新手村的骷髅怪」，玩法为扫雷+随机掉宝
 // 骷髅怪题材包装：雷=骷髅怪、挖格=驱散、掉宝=装备碎片、棋盘=新手村
@@ -31,10 +33,10 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '4.1.0',
+    version: '4.2.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
-    description: '在新手村驱散骷髅怪，翻开地块收集装备碎片，挑战更高难度的村庄地图。'
+    description: '在新手村驱散骷髅怪，搜刮战利品带出村庄，追求单局带出价值更高。'
 };
 
 const SK = 'minesweeperLoot_v4_'; // 全新 storage key 前缀，不读旧档
@@ -62,40 +64,51 @@ const DIFFICULTY = [
     { key: 'hard',   name: '村后墓地', cols: 16, rows: 16, mines: 50, cell: 0,  desc: '16×16 · 50只骷髅' }
 ];
 
-const P_BASE = 0.12;          // 每格基础掉率
-const P_CAP = 0.45;           // 掉率封顶
-const RARITY_WEIGHT = [70, 22, 7, 1]; // 普通/稀有/史诗/传说
-const RARITY_NAME = ['普通', '稀有', '史诗', '传说'];
-const RARITY_COLOR = ['#b8c0cc', '#4fc3f7', '#c58af9', '#ffc107'];
+// ==================== 搜打撤掉宝系统 ====================
+const P_BASE = 0.20;          // 每格基础掉率（高频低价）
+const P_STEP = 0.004;         // 每开一格掉率递增（约75格到封顶）
+const P_CAP = 0.50;           // 掉率封顶
+const KEEP_BASE = 0.30;       // 失败保底保留率（30%）
+const KEEP_PROGRESS = 0.50;   // 失败保留率随开格进度追加（最高+50%）
+const WIN_BONUS = 1.5;        // 通关带出加成
 
-// 20 种掉落物：type=coin/gem/item/skin, amount, 稀有度档(0-3)
-const LOOT_TABLE = [
-    // 普通档 8
-    { id:'coin_s', name:'铜币袋', rarity:0, type:'coin', amount:30 },
-    { id:'coin_m', name:'银币袋', rarity:0, type:'coin', amount:60 },
-    { id:'hintfrag', name:'提示碎片', rarity:0, type:'item', amount:1 },
-    { id:'flag', name:'旗子×3', rarity:0, type:'item', amount:3 },
-    { id:'insfrag', name:'保险针碎片', rarity:0, type:'item', amount:1 },
-    { id:'bean', name:'经验豆×5', rarity:0, type:'item', amount:5 },
-    { id:'skinblue', name:'蓝色皮肤碎片', rarity:0, type:'skin', amount:1 },
-    { id:'gem5', name:'钻石×5', rarity:0, type:'gem', amount:5 },
-    // 稀有档 7
-    { id:'coin_l', name:'金币袋', rarity:1, type:'coin', amount:150 },
-    { id:'gem20', name:'钻石×20', rarity:1, type:'gem', amount:20 },
-    { id:'hint', name:'洞察符', rarity:1, type:'item', amount:1 },
-    { id:'insure', name:'保险针', rarity:1, type:'item', amount:1 },
-    { id:'xray', name:'透视镜', rarity:1, type:'item', amount:1 },
-    { id:'skinpurple', name:'紫色皮肤碎片×2', rarity:1, type:'skin', amount:2 },
-    { id:'doublecard', name:'双倍金币卡', rarity:1, type:'item', amount:1 },
-    // 史诗档 4
-    { id:'gem100', name:'钻石×100', rarity:2, type:'gem', amount:100 },
-    { id:'skinsnow', name:'完整皮肤·雪原', rarity:2, type:'skin', amount:1 },
-    { id:'sweeper', name:'扫雷器', rarity:2, type:'item', amount:1 },
-    { id:'dropbuff', name:'掉率永久+1%', rarity:2, type:'buff', amount:1 },
-    // 传说档 1
-    { id:'skinstar', name:'完整皮肤·星海', rarity:3, type:'skin', amount:1 },
-    { id:'gem500', name:'钻石×500', rarity:3, type:'gem', amount:500 }
+// 六品质（参考三角洲价格体系：品质间价值差异巨大）
+const QUALITY = [
+    { name: '普通', color: '#cfd8dc', mult: 1,   weight: 55  },
+    { name: '优良', color: '#81c784', mult: 3,   weight: 24  },
+    { name: '稀有', color: '#4fc3f7', mult: 10,  weight: 12  },
+    { name: '史诗', color: '#c58af9', mult: 30,  weight: 5   },
+    { name: '传说', color: '#ffa726', mult: 100, weight: 2.7 },
+    { name: '绝世', color: '#ff5252', mult: 300, weight: 0.4 }
 ];
+
+// 20 种物品：baseValue=白品质价，qMax=可掉到的最高品质档
+const ITEMS = [
+    { id: 'shoe',    name: '破旧草鞋',   base: 5,     qMax: 1 },
+    { id: 'bracelet',name: '碎布护腕',   base: 8,     qMax: 1 },
+    { id: 'flask',   name: '磨损水壶',   base: 12,    qMax: 1 },
+    { id: 'rope',    name: '蜘蛛丝绳',   base: 30,    qMax: 2 },
+    { id: 'rustsword',name: '生锈短剑',  base: 45,    qMax: 2 },
+    { id: 'woodshield',name: '木质盾牌', base: 60,    qMax: 2 },
+    { id: 'bonechain',name: '兽骨项链',  base: 90,    qMax: 3 },
+    { id: 'leather', name: '皮甲残片',   base: 130,   qMax: 3 },
+    { id: 'ironhelm',name: '铁头盔',     base: 200,   qMax: 3 },
+    { id: 'bow',     name: '猎人短弓',   base: 300,   qMax: 3 },
+    { id: 'staff',   name: '中级法杖',   base: 450,   qMax: 4 },
+    { id: 'scroll',  name: '古老卷轴',   base: 700,   qMax: 4 },
+    { id: 'earring', name: '精灵耳坠',   base: 1100,  qMax: 4 },
+    { id: 'watch',   name: '远古怀表',   base: 1800,  qMax: 4 },
+    { id: 'talisman',name: '骑士护符',   base: 2800,  qMax: 4 },
+    { id: 'silver',  name: '秘银锭',     base: 4500,  qMax: 5 },
+    { id: 'enchant', name: '附魔长剑',   base: 7000,  qMax: 5 },
+    { id: 'badge',   name: '圣殿徽章',   base: 12000, qMax: 5 },
+    { id: 'dragonscale',name: '龙鳞碎片',base: 20000, qMax: 5 },
+    { id: 'crown',   name: '骷髅王的王冠', base: 50000, qMax: 5 }
+];
+const TOTAL_Q_WEIGHT = QUALITY.reduce((s, q) => s + q.weight, 0);
+
+// 通关宝箱道具池（道具不再从格子掉落，改由通关奖励发放）
+const REWARD_ITEMS = ['hint', 'insure', 'xray', 'sweeper', 'doublecard'];
 
 // ==================== 关卡模式（羊了个羊式：教学关 + 陡坡 + 阶梯）====================
 // 第1关 教学关 5×5/3雷 必过（踩雷不死）；第2关 21% 雷密度陡坡；第3关起阶梯上升
@@ -147,20 +160,26 @@ const AudioFX = {
 // ==================== 玩家数据 ====================
 function freshPlayer() {
     return {
-        coins: 0, gems: 0, dropBuff: 0,      // dropBuff: 永久掉率加成（百分点，上限10）
-        items: { hint: 0, insure: 0, xray: 0, sweeper: 0, doublecard: 0, hintfrag: 0, insfrag: 0 },
+        coins: 0, gems: 0, dropBuff: 0,      // dropBuff: 永久掉率加成（百分点，上限10）；coins=累计带出评分
+        items: { hint: 0, insure: 0, xray: 0, sweeper: 0, doublecard: 0 },
         skins: { default: true, snow: false, star: false },
         activeSkin: 'default',
-        codex: {},                            // 图鉴：id -> 收集数量
+        codex: {},                            // 图鉴：物品种类 id -> 收集数量
         best: { easy: 0, mid: 0, hard: 0 },   // 各难度最佳用时（秒）
+        bestValue: {},                        // 各关卡/难度单局最佳带出价值
         dailyLast: 0,
         level: 1,                             // 关卡模式：当前进行到的关卡（解锁进度）
-        maxLevel: 1                           // 历史最高到达关卡
+        maxLevel: 1,                          // 历史最高到达关卡
+        shareDate: '', shareCount: 0          // 每日分享奖励次数（限3）
     };
 }
 let player = safeGet('player', null) || freshPlayer();
 if (!player.level) player.level = 1;          // v4.0.0 老档迁移
 if (!player.maxLevel) player.maxLevel = 1;
+if (!player.bestValue) player.bestValue = {}; // v4.1.0 老档迁移
+if (!player.items.insure && player.items.insure !== 0) player.items.insure = 0;
+player.items.hintfrag = undefined; delete player.items.hintfrag;   // v4.0 旧道具清理
+player.items.insfrag = undefined; delete player.items.insfrag;
 function savePlayer() { safeSet('player', player); }
 
 // ==================== 状态机 ====================
@@ -178,6 +197,8 @@ let gameOverWin = false;
 let reviveUsed = 0;
 let doubleGoldUsed = false;
 let lootPopups = [];   // 掉宝飘字动画
+let runItems = [];     // 本局战利品 [{id,name,q,value,keep}]（keep=失败结算时是否保住）
+let runValue = 0;      // 本局战利品总价值
 let toastMsg = null;
 let firstClick = true;
 let hoverCell = null;
@@ -322,6 +343,7 @@ function startCore(d) {
     firstClick = true; openedCount = 0; flagsPlaced = 0;
     gameOverWin = false; reviveUsed = 0; doubleGoldUsed = false;
     lootPopups = []; toastMsg = null;
+    runItems = []; runValue = 0;
     gameStartAt = Date.now();
     totalSafe = d.cols * d.rows - d.mines;
     computeCellSize();
@@ -392,12 +414,26 @@ function toggleFlag(r, c) {
 function checkWin() {
     if (openedCount >= totalSafe) endGame(true);
 }
+let outcome = null; // 结算页可视化数据
+function keepRateNow() {
+    return Math.min(1, KEEP_BASE + KEEP_PROGRESS * (openedCount / Math.max(1, totalSafe)));
+}
 function endGame(win) {
     scene = 'result'; gameOverWin = win;
     elapsed = Math.floor((Date.now() - gameStartAt) / 1000);
+    outcome = { kept: 0, lost: 0, rate: 1, bonus: 0, total: 0, chest: '', newBest: false };
+    const bk = CD().key;
     if (win) {
         AudioFX.win();
-        const bk = CD().key;
+        // 通关带出：总价 ×1.5
+        outcome.total = Math.round(runValue * WIN_BONUS);
+        outcome.bonus = outcome.total - runValue;
+        player.coins += outcome.total;
+        // 通关宝箱：1件随机道具 + 30% 概率钻石
+        const rw = REWARD_ITEMS[(Math.random() * REWARD_ITEMS.length) | 0];
+        player.items[rw] = (player.items[rw] || 0) + 1;
+        outcome.chest = '宝箱：' + ITEM_NAME[rw] + ' ×1' + (Math.random() < 0.3 ? ' + 钻石×20' : '');
+        if (outcome.chest.includes('钻石')) player.gems += 20;
         if (bk === 'easy' || bk === 'mid' || bk === 'hard') {
             if (!player.best[bk] || elapsed < player.best[bk]) player.best[bk] = elapsed;
         }
@@ -405,52 +441,57 @@ function endGame(win) {
         if (curMode === 'level' && curLevel === player.level && player.level < 999) {
             player.level++;
             if (player.level > player.maxLevel) player.maxLevel = player.level;
-            toastMsg = { text: '解锁第 ' + player.level + ' 关！', until: Date.now() + 2400 };
         }
-        savePlayer();
-    } else AudioFX.boom();
-    track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed });
-    if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSafe - openedCount });
+    } else {
+        AudioFX.boom();
+        // 失败带出：保底30% + 开格进度×50%；最贵一件必保（占预算），其余按比例装填
+        const rate = (curMode === 'level' && curLevel === 1) ? 1 : keepRateNow();
+        outcome.rate = rate;
+        const sorted = runItems.slice().sort((a, b) => b.value - a.value);
+        let budget = runValue * rate, kept = 0;
+        sorted.forEach((it, idx) => {
+            if (idx === 0 || budget >= it.value) { budget -= it.value; kept += it.value; }
+            else it.keep = false;
+        });
+        for (const it of runItems) { if (!it.keep) outcome.lost += it.value; }
+        outcome.kept = kept;
+        player.coins += Math.round(kept);
+    }
+    // 单局最佳（按关卡/难度 key）
+    const finalVal = win ? outcome.total : Math.round(outcome.kept);
+    if (runValue > 0 && (!player.bestValue[bk] || finalVal > player.bestValue[bk])) {
+        player.bestValue[bk] = finalVal; outcome.newBest = true;
+    }
+    savePlayer();
+    track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal });
+    if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSafe - openedCount, rate: Math.round(outcome.rate * 100) });
 }
+const ITEM_NAME = { hint: '洞察符', insure: '保险针', xray: '透视镜', sweeper: '扫雷器', doublecard: '双倍金币卡' };
 
-// ==================== 掉宝系统 ====================
+// ==================== 搜打撤掉宝逻辑 ====================
 function rollLoot(r, c) {
-    const p = Math.min(P_CAP, P_BASE * (1 + player.dropBuff * 0.01) * (doubleGoldUsed ? 2 : 1));
+    // 高频掉率：基础20% + 开格递增，封顶50%，永久buff与本局翻倍卡加成
+    const p = Math.min(P_CAP, (P_BASE + openedCount * P_STEP) * (1 + player.dropBuff * 0.01) * (doubleGoldUsed ? 2 : 1));
     if (Math.random() >= p) return;
-    // 抽稀有度档
-    let roll = Math.random() * 100, acc = 0, rarity = 0;
-    for (let i = 0; i < RARITY_WEIGHT.length; i++) { acc += RARITY_WEIGHT[i]; if (roll < acc) { rarity = i; break; } }
-    const pool = LOOT_TABLE.filter(x => x.rarity === rarity);
+    // 抽品质（白绿蓝紫橙红）
+    let roll = Math.random() * TOTAL_Q_WEIGHT, acc = 0, q = 0;
+    for (let i = 0; i < QUALITY.length; i++) { acc += QUALITY[i].weight; if (roll < acc) { q = i; break; } }
+    // 从可掉该品质的物品中抽
+    const pool = ITEMS.filter(x => x.qMax >= q);
     const item = pool[(Math.random() * pool.length) | 0];
-    grantLoot(item, r, c);
+    // 价值 = 基础价 × 品质乘数 × ±20% 浮动（掉落时锁定，所见即所得）
+    const value = Math.max(1, Math.round(item.base * QUALITY[q].mult * (0.8 + Math.random() * 0.4)));
+    grantLoot(item, q, value, r, c);
 }
-function grantLoot(item, r, c) {
+function grantLoot(item, q, value, r, c) {
     const d = CD();
     const ox = 12 + c * d.cell + d.cell / 2;
     const oy = 220 + r * d.cell + d.cell / 2;
-    lootPopups.push({ x: ox, y: oy, text: '+' + item.name, color: RARITY_COLOR[item.rarity], until: Date.now() + 1400 });
-    AudioFX.loot(item.rarity);
+    runItems.push({ id: item.id, name: item.name, q, value, keep: true });
+    runValue += value;
+    lootPopups.push({ x: ox, y: oy, text: item.name + ' ¥' + value, color: QUALITY[q].color, until: Date.now() + 1400 });
+    AudioFX.loot(Math.min(q, 3));
     player.codex[item.id] = (player.codex[item.id] || 0) + 1;
-    switch (item.type) {
-        case 'coin': player.coins += item.amount; break;
-        case 'gem': player.gems += item.amount; break;
-        case 'buff':
-            if (player.dropBuff < 10) player.dropBuff += item.amount;
-            else player.gems += 50;
-            break;
-        case 'skin':
-            if (item.id === 'skinsnow') player.skins.snow = true;
-            else if (item.id === 'skinstar') player.skins.star = true;
-            else if (item.id === 'skinblue') player.coins += 10;
-            else if (item.id === 'skinpurple') player.coins += 30;
-            break;
-        case 'item':
-            const map = { hintfrag:'hintfrag', insfrag:'insfrag', hint:'hint', insure:'insure', xray:'xray', sweeper:'sweeper', doublecard:'doublecard', flag:null, bean:null };
-            const key = map[item.id];
-            if (key) player.items[key] = (player.items[key] || 0) + item.amount;
-            else if (item.id === 'bean') player.coins += 5;
-            break;
-    }
     savePlayer();
 }
 
@@ -548,28 +589,30 @@ function dailyChest() {
     const today = new Date().toDateString();
     if (player.dailyLast === today) { toastMsg = { text: '今日宝箱已领', until: Date.now() + 1400 }; return; }
     showRewardedAd(() => {
-        player.coins += 200; player.gems += 30; player.dailyLast = today; savePlayer();
-        toastMsg = { text: '宝箱：+200金币 +30钻石', until: Date.now() + 2200 };
+        const rw1 = REWARD_ITEMS[(Math.random() * REWARD_ITEMS.length) | 0];
+        const rw2 = REWARD_ITEMS[(Math.random() * REWARD_ITEMS.length) | 0];
+        player.items[rw1] = (player.items[rw1] || 0) + 1;
+        player.items[rw2] = (player.items[rw2] || 0) + 1;
+        player.gems += 50; player.dailyLast = today; savePlayer();
+        toastMsg = { text: '宝箱：' + ITEM_NAME[rw1] + ' + ' + ITEM_NAME[rw2] + ' + 钻石50', until: Date.now() + 2600 };
     }, 'daily_chest');
 }
 function resultTap(x, y) {
-    const bw = 200, bh = 52, cx = screenWidth / 2;
-    const sy = screenHeight / 2 + 60;
-    if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= sy && y <= sy + bh) {
-        if (curMode === 'level') startLevel(curLevel); else startGame(curDiff);
-        return;
-    }
-    if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= sy + bh + 14 && y <= sy + 2 * bh + 14) { scene = 'menu'; return; }
-    // 双倍金币（仅胜利）
-    if (gameOverWin && !doubleGoldUsed) {
-        const dy = sy + 2 * bh + 28;
-        if (x >= cx - bw / 2 && x <= cx + bw / 2 && y >= dy && y <= dy + bh) {
-            showRewardedAd(() => {
-                const bk = CD().key;
-                const bonus = Math.floor((player.best[bk] || 60) * 7);
-                player.coins += bonus; doubleGoldUsed = true; savePlayer();
-                toastMsg = { text: '双倍金币 +' + bonus, until: Date.now() + 2000 };
-            }, 'double_gold');
+    for (const b of resultButtons()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else startGame(curDiff); }
+            else if (b.key === 'menu') scene = 'menu';
+            else if (b.key === 'share') shareLoot();
+            else if (b.key === 'double') {
+                showRewardedAd(() => {
+                    const base = gameOverWin ? outcome.total : Math.round(outcome.kept);
+                    const bonus = Math.max(100, base);
+                    player.coins += bonus; doubleGoldUsed = true; savePlayer();
+                    if (outcome) outcome.total += gameOverWin ? bonus : 0;
+                    toastMsg = { text: '战利品翻倍 +' + bonus, until: Date.now() + 2000 };
+                }, 'double_gold');
+            }
+            return;
         }
     }
 }
@@ -644,6 +687,7 @@ function drawGame() {
     ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56);
     ctx.textAlign = 'right'; ctx.fillStyle = '#ff7043'; ctx.font = '14px sans-serif';
     ctx.fillText('返回', screenWidth - 16, 84);
+    drawLootHud(d);
     // 棋盘
     const bx = 12, by = 220;
     for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
@@ -690,38 +734,134 @@ function drawGame() {
     }
 }
 function elapsedNow() { return scene === 'game' ? (Date.now() - gameStartAt) / 1000 : elapsed; }
+
+// 局内战利品 HUD：背包总价 + 撤离保底条（规则全靠视觉传达：开得越多→条越满越绿）
+function drawLootHud(d) {
+    const tut = (curMode === 'level' && curLevel === 1);
+    // 背包行
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
+    ctx.fillText('战利品 ¥' + runValue, 12, 110);
+    ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
+    ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ¥' + runValue).width + 18, 112);
+    // 保底比例数字（右侧，颜色随进度红→绿）
+    const rate = tut ? 1 : keepRateNow();
+    const rc = 'hsl(' + Math.round(rate * 120) + ',75%,55%)';
+    ctx.textAlign = 'right'; ctx.fillStyle = rc; ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 110);
+    // 保底进度条（左12 → 右12，高度10）
+    const bw = screenWidth - 24, by = 126, bh = 10;
+    ctx.fillStyle = '#2d2f44'; rr(12, by, bw, bh, 5); ctx.fill();
+    ctx.fillStyle = rc; rr(12, by, Math.max(bh, bw * rate), bh, 5); ctx.fill();
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, by, bw, bh, 5); ctx.stroke();
+    // 条上刻度小三角：当前位置 = 开格进度（和保底条视觉联动）
+    const prog = openedCount / Math.max(1, totalSafe);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    const px = 12 + bw * (tut ? 1 : (KEEP_BASE + KEEP_PROGRESS * prog) / 1);
+    ctx.moveTo(px, by - 5); ctx.lineTo(px - 5, by - 12); ctx.lineTo(px + 5, by - 12); ctx.closePath(); ctx.fill();
+}
+// 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
+function resultButtons() {
+    const bw = 200, bh = 46, cx = screenWidth / 2;
+    const mk = (key, label, y, primary) => ({ key, label, y, primary: !!primary, x: cx - bw / 2, w: bw, h: bh });
+    const btns = [mk('again', '再玩一局', screenHeight / 2 + 118, true),
+                  mk('menu', '返回村庄', screenHeight / 2 + 118 + bh + 12)];
+    if (runValue > 0 && player.shareCount < 3) btns.push(mk('share', '炫耀战利品', screenHeight / 2 + 118 + (bh + 12) * 2));
+    if (gameOverWin && !doubleGoldUsed) btns.push(mk('double', '看广告 · 战利品翻倍', screenHeight / 2 + 118 + (bh + 12) * btns.length));
+    return btns;
+}
+function drawItemRow(it, x, y) {
+    const col = it.keep ? QUALITY[it.q].color : '#555a6e';
+    ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.font = '13px sans-serif';
+    ctx.fillText(it.name, x, y);
+    ctx.textAlign = 'right'; ctx.fillText('¥' + it.value, x + 220, y);
+    if (!it.keep) {   // 被抢走：灰暗+删除线（视觉即规则：这行没了）
+        ctx.strokeStyle = '#e53935'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 230, y + 4); ctx.stroke();
+    }
+}
 function drawResult() {
     drawGame();
-    ctx.fillStyle = 'rgba(10,12,24,0.82)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.fillStyle = 'rgba(10,12,24,0.88)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(gameOverWin ? '村庄已净化！' : '被骷髅怪抓住了', screenWidth / 2, screenHeight / 2 - 90);
-    ctx.fillStyle = '#fff'; ctx.font = '16px sans-serif';
-    ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'level' ? '第' + curLevel + '关 ' : '') + CD().name, screenWidth / 2, screenHeight / 2 - 50);
-    if (!gameOverWin) {   // 近失结算：差几格就赢，强化"差一点"
-        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('还差 ' + (totalSafe - openedCount) + ' 格就净化完成！', screenWidth / 2, screenHeight / 2 - 74);
+    ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(gameOverWin ? '村庄已净化！' : '被骷髅怪抓住了', screenWidth / 2, screenHeight / 2 - 168);
+    ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
+    ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'level' ? '第' + curLevel + '关 ' : '') + CD().name, screenWidth / 2, screenHeight / 2 - 138);
+    if (!gameOverWin) {
+        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 14px sans-serif';
+        ctx.fillText('还差 ' + (totalSafe - openedCount) + ' 格就净化完成', screenWidth / 2, screenHeight / 2 - 116);
     }
-    ctx.fillStyle = '#b8c0cc'; ctx.font = '14px sans-serif';
-    ctx.fillText('金币 ' + player.coins + ' · 钻石 ' + player.gems, screenWidth / 2, screenHeight / 2 - 24);
-    const bw = 200, bh = 52, cx = screenWidth / 2, sy = screenHeight / 2 + 20;
-    drawButton({ x: cx - bw / 2, y: sy, w: bw, h: bh, label: '再玩一局' }, true);
-    drawButton({ x: cx - bw / 2, y: sy + bh + 14, w: bw, h: bh, label: '返回村庄' }, false);
-    if (gameOverWin && !doubleGoldUsed) drawButton({ x: cx - bw / 2, y: sy + 2 * bh + 28, w: bw, h: bh, label: '看广告·双倍金币' }, false);
+    // 战利品分家清单（最多6行 + 溢出计数）
+    const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 6);
+    let ry = screenHeight / 2 - 88;
+    ctx.font = '13px sans-serif';
+    for (const it of show) { drawItemRow(it, screenWidth / 2 - 110, ry); ry += 20; }
+    if (runItems.length > 6) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('…还有 ' + (runItems.length - 6) + ' 件', screenWidth / 2, ry); ry += 20; }
+    if (runValue === 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('空手而归，下局再战', screenWidth / 2, ry - 10); }
+    // 带出大数字
+    if (gameOverWin) {
+        // ×1.5 加成层级：小计 → 加成 → 总计
+        const sub = runValue, tot = outcome.total;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#cfd8dc'; ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('带出 ¥' + sub, screenWidth / 2 - 90, screenHeight / 2 + 62);
+        ctx.fillStyle = '#81c784'; ctx.font = 'bold 15px sans-serif';
+        ctx.fillText('×1.5', screenWidth / 2, screenHeight / 2 + 62);
+        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('¥' + tot, screenWidth / 2 + 92, screenHeight / 2 + 62);
+        if (outcome.chest) { ctx.fillStyle = '#4fc3f7'; ctx.font = '12px sans-serif'; ctx.fillText(outcome.chest, screenWidth / 2, screenHeight / 2 + 86); }
+    } else if (runValue > 0) {
+        // 分家：保住(品质金) vs 被抢(灰红)
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#81c784'; ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('保住 ¥' + Math.round(outcome.kept), screenWidth / 2 - 90, screenHeight / 2 + 62);
+        ctx.fillStyle = '#6b7099'; ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('被抢 ¥' + Math.round(outcome.lost), screenWidth / 2 + 90, screenHeight / 2 + 62);
+        ctx.fillStyle = 'hsl(' + Math.round(outcome.rate * 120) + ',75%,55%)'; ctx.font = '13px sans-serif';
+        ctx.fillText('撤离保底 ' + Math.round(outcome.rate * 100) + '%', screenWidth / 2, screenHeight / 2 + 86);
+    }
+    if (outcome && outcome.newBest) {
+        ctx.fillStyle = '#ff5252'; ctx.font = 'bold 14px sans-serif';
+        ctx.fillText('★ 单局最佳纪录！', screenWidth / 2, screenHeight / 2 + 106);
+    }
+    resultButtons().forEach(b => drawButton(b, !!b.primary));
+}
+function shareLoot() {
+    const today = new Date().toDateString();
+    if (player.shareDate !== today) { player.shareDate = today; player.shareCount = 0; }
+    const rewarded = player.shareCount < 3;
+    const onDone = () => {
+        if (rewarded) {
+            player.shareCount++;
+            const rw = REWARD_ITEMS[(Math.random() * REWARD_ITEMS.length) | 0];
+            player.items[rw] = (player.items[rw] || 0) + 1;
+            savePlayer();
+            toastMsg = { text: '分享成功：' + ITEM_NAME[rw] + ' ×1', until: Date.now() + 2200 };
+        } else toastMsg = { text: '今日分享奖励已领完', until: Date.now() + 1800 };
+    };
+    if (IS_WX && wx.shareAppMessage) {
+        try { wx.shareAppMessage({ title: '我在新手村带出了 ¥' + player.coins + ' 战利品！来比比谁带得多' }); } catch (e) {}
+        onDone();
+        track('share', { slot: 'result' });
+    } else { showAdToast('[预览] 模拟分享成功'); onDone(); }
 }
 function drawCodex() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('装备图鉴', screenWidth / 2, 60);
-    const got = Object.keys(player.codex).length;
+    ctx.fillText('战利品图鉴', screenWidth / 2, 60);
+    const got = ITEMS.filter(x => player.codex[x.id]).length;
     ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText('已收集 ' + got + '/' + LOOT_TABLE.length, screenWidth / 2, 90);
+    ctx.fillText('已见过 ' + got + '/' + ITEMS.length + ' 种（颜色=最高品质价）', screenWidth / 2, 90);
     let y = 130;
-    for (const item of LOOT_TABLE) {
+    for (const item of ITEMS) {
         const n = player.codex[item.id] || 0;
-        ctx.textAlign = 'left'; ctx.fillStyle = n > 0 ? RARITY_COLOR[item.rarity] : '#444';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = n > 0 ? QUALITY[item.qMax].color : '#444';
         ctx.font = '13px sans-serif';
-        ctx.fillText((n > 0 ? '◆ ' : '◇ ') + item.name + (n > 0 ? ' ×' + n : ''), 30, y);
+        const topVal = item.base * QUALITY[item.qMax].mult;
+        ctx.fillText((n > 0 ? '◆ ' : '◇ ') + item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 30, y);
         y += 26; if (y > screenHeight - 70) break;
     }
     drawButton({ x: screenWidth / 2 - 90, y: screenHeight - 60, w: 180, h: 44, label: '返回' }, false);
