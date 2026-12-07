@@ -1,4 +1,5 @@
-// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.1
+// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.2
+// v4.2.2：20种物品专属造型——每种物品按名字绘制独立图标(草鞋/短剑/王冠/卷轴/怀表…)，替换统一宝石；图鉴同款造型
 // v4.2.1：格子临时形象层——踩雷驻留骷髅(2.6s红脉冲)/掉宝驻留品质色战利品图标(2.2s)，弹出+淡出动画
 // v4.2.0：搜打撤掉宝重构——掉具体物品(20种×6品质)、局外估值、单局最佳评分
 //   带出规则(界面传达,不靠文字)：撤离保底条实时可视化 / 失败结算战利品分家 / 胜利×1.5跳字
@@ -34,7 +35,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '4.2.1',
+    version: '4.2.2',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '在新手村驱散骷髅怪，搜刮战利品带出村庄，追求单局带出价值更高。'
@@ -494,7 +495,7 @@ function grantLoot(item, q, value, r, c) {
     const oy = 220 + r * d.cell + d.cell / 2;
     runItems.push({ id: item.id, name: item.name, q, value, keep: true });
     runValue += value;
-    pushCellFx('item', r, c, { q, value, name: item.name });   // 格子上驻留物品图标几秒
+    pushCellFx('item', r, c, { id: item.id, name: item.name, q, value });   // 格子上驻留"该物品专属造型"几秒
     lootPopups.push({ x: ox, y: oy, text: item.name + ' ¥' + value, color: QUALITY[q].color, until: Date.now() + 1400 });
     AudioFX.loot(Math.min(q, 3));
     player.codex[item.id] = (player.codex[item.id] || 0) + 1;
@@ -699,19 +700,115 @@ function drawMineFx(x, y, s, scale, now) {
     ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k);
     ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
 }
+// 20 种物品专属造型：程序化 Canvas 绘制，形状与物品名一一对应（零图片资产）
+// 参数：cx,cy=图标中心, u=半尺寸, col=品质色(用于描边/高光)。所有造型共用一套 helper。
+function drawItemIcon(id, cx, cy, u, col) {
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const lw = Math.max(1, u * 0.11);
+    const L = (x1, y1, x2, y2, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w || lw; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+    const C = (x, y, r, fill, stroke, w) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = w || lw; ctx.stroke(); } };
+    const R = (x, y, w, h, fill, stroke) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x, y, w, h); } };
+    const P = (pts, fill, stroke) => { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); } };
+    // 深色圆底：小尺寸下也让造型从棋盘里浮出来
+    C(cx, cy, u * 1.12, 'rgba(10,12,24,0.55)');
+    switch (id) {
+        case 'shoe': // 破旧草鞋：草编鞋底 + 交叉草绳 + 破口
+            ctx.beginPath(); ctx.moveTo(cx-u*0.75,cy+u*0.18); ctx.quadraticCurveTo(cx,cy-u*0.45,cx+u*0.78,cy+u*0.12);
+            ctx.quadraticCurveTo(cx+u*0.45,cy+u*0.52,cx-u*0.75,cy+u*0.18); ctx.fillStyle='#c9a961'; ctx.fill(); ctx.strokeStyle=col; ctx.lineWidth=lw*0.7; ctx.stroke();
+            L(cx-u*0.42,cy-u*0.02,cx+u*0.32,cy+u*0.3,'#7a6334',lw*0.8); L(cx+u*0.12,cy-u*0.22,cx-u*0.3,cy+u*0.24,'#7a6334',lw*0.8);
+            P([cx-u*0.6,cy+u*0.12,cx-u*0.36,cy+u*0.04,cx-u*0.44,cy+u*0.32],'#1a1c2c'); break;
+        case 'bracelet': // 碎布护腕：缠绕布带 + 裂口
+            ctx.strokeStyle='#8d6e63'; ctx.lineWidth=u*0.36; ctx.beginPath(); ctx.arc(cx,cy,u*0.56,0.35,Math.PI*1.85); ctx.stroke();
+            L(cx-u*0.52,cy+u*0.18,cx-u*0.16,cy+u*0.42,col,lw); L(cx+u*0.18,cy-u*0.5,cx+u*0.42,cy-u*0.22,'#a1887f',lw*0.7); break;
+        case 'flask': // 磨损水壶：壶身 + 壶嘴 + 壶盖 + 缺口
+            R(cx-u*0.42,cy-u*0.12,u*0.78,u*0.72,'#78909c',col); R(cx+u*0.34,cy-u*0.02,u*0.3,u*0.16,'#78909c',col);
+            R(cx-u*0.16,cy-u*0.38,u*0.3,u*0.26,'#546e7a',col); L(cx-u*0.28,cy+u*0.1,cx+u*0.16,cy+u*0.1,'#cfd8dc',lw*0.7);
+            P([cx-u*0.42,cy+u*0.34,cx-u*0.2,cy+u*0.34,cx-u*0.3,cy+u*0.6],'#1a1c2c'); break;
+        case 'rope': // 蜘蛛丝绳：盘绕绳圈 + 散出的绳头
+            for(let k=0;k<3;k++){ ctx.strokeStyle='#e0e0e0'; ctx.lineWidth=u*0.15; ctx.beginPath(); ctx.arc(cx,cy,u*(0.3+k*0.2),0.2,Math.PI*1.82); ctx.stroke(); }
+            L(cx+u*0.32,cy-u*0.5,cx+u*0.72,cy-u*0.78,'#e0e0e0',u*0.13); break;
+        case 'rustsword': // 生锈短剑：短剑身 + 锈斑 + 护手 + 柄
+            P([cx-u*0.11,cy-u*0.6,cx+u*0.11,cy-u*0.6,cx+u*0.14,cy+u*0.16,cx,cy+u*0.32,cx-u*0.14,cy+u*0.16],'#a1887f',col);
+            L(cx-u*0.36,cy+u*0.18,cx+u*0.36,cy+u*0.18,'#6d4c41',u*0.15); L(cx,cy+u*0.32,cx,cy+u*0.7,'#5d4037',u*0.13);
+            C(cx+u*0.04,cy-u*0.26,u*0.09,'#8d4b2b'); C(cx-u*0.03,cy,u*0.06,'#8d4b2b'); break;
+        case 'woodshield': // 木质盾牌：盾形 + 木纹 + 铆钉
+            P([cx-u*0.58,cy-u*0.55,cx+u*0.58,cy-u*0.55,cx+u*0.48,cy+u*0.22,cx,cy+u*0.72,cx-u*0.48,cy+u*0.22],'#8d6e63',col);
+            L(cx,cy-u*0.48,cx,cy+u*0.58,'#5d4037',lw*0.8); L(cx-u*0.32,cy-u*0.08,cx+u*0.32,cy-u*0.08,'#5d4037',lw*0.7);
+            C(cx-u*0.4,cy-u*0.4,u*0.07,'#d7ccc8'); C(cx+u*0.4,cy-u*0.4,u*0.07,'#d7ccc8'); break;
+        case 'bonechain': // 兽骨项链：链弧 + 骨头坠
+            ctx.strokeStyle='#b0bec5'; ctx.lineWidth=lw*0.9; ctx.beginPath(); ctx.moveTo(cx-u*0.72,cy-u*0.42); ctx.quadraticCurveTo(cx,cy+u*0.5,cx+u*0.72,cy-u*0.42); ctx.stroke();
+            R(cx-u*0.09,cy+u*0.12,u*0.18,u*0.36,'#efebe9',col);
+            C(cx-u*0.09,cy+u*0.16,u*0.13,'#efebe9'); C(cx+u*0.09,cy+u*0.16,u*0.13,'#efebe9');
+            C(cx-u*0.09,cy+u*0.46,u*0.13,'#efebe9'); C(cx+u*0.09,cy+u*0.46,u*0.13,'#efebe9'); break;
+        case 'leather': // 皮甲残片：不规则皮块 + 缝合线
+            P([cx-u*0.62,cy-u*0.4,cx+u*0.3,cy-u*0.58,cx+u*0.68,cy-u*0.02,cx+u*0.22,cy+u*0.58,cx-u*0.48,cy+u*0.34],'#6d4c41',col);
+            ctx.setLineDash([u*0.12,u*0.1]); L(cx-u*0.46,cy+u*0.14,cx+u*0.44,cy+u*0.24,'#d7ccc8',lw*0.7); ctx.setLineDash([]); break;
+        case 'ironhelm': // 铁头盔：半球盔 + 护鼻 + 面甲缝 + 双角
+            ctx.fillStyle='#90a4ae'; ctx.beginPath(); ctx.arc(cx,cy-u*0.04,u*0.58,Math.PI,0); ctx.fill();
+            R(cx-u*0.58,cy-u*0.08,u*1.16,u*0.17,'#607d8b',col);
+            P([cx-u*0.42,cy+u*0.06,cx+u*0.42,cy+u*0.06,cx+u*0.28,cy+u*0.54,cx-u*0.28,cy+u*0.54],'#78909c',col);
+            L(cx-u*0.2,cy+u*0.24,cx+u*0.2,cy+u*0.24,'#263238',lw);
+            L(cx-u*0.52,cy-u*0.24,cx-u*0.8,cy-u*0.58,'#cfd8dc',u*0.11); L(cx+u*0.52,cy-u*0.24,cx+u*0.8,cy-u*0.58,'#cfd8dc',u*0.11); break;
+        case 'bow': // 猎人短弓：弓弧 + 弦 + 搭箭
+            ctx.strokeStyle='#a1887f'; ctx.lineWidth=u*0.17; ctx.beginPath(); ctx.arc(cx-u*0.14,cy,u*0.62,-Math.PI*0.46,Math.PI*0.46); ctx.stroke();
+            L(cx+u*0.42,cy-u*0.6,cx+u*0.42,cy+u*0.6,'#e0e0e0',lw*0.7);
+            L(cx-u*0.45,cy,cx+u*0.82,cy,'#8d6e63',u*0.1); P([cx+u*0.82,cy,cx+u*0.58,cy-u*0.17,cx+u*0.58,cy+u*0.17],'#b0bec5',col); break;
+        case 'staff': // 中级法杖：长杆 + 顶端发光宝石 + 四向光芒
+            L(cx-u*0.1,cy-u*0.56,cx+u*0.2,cy+u*0.72,'#795548',u*0.15);
+            C(cx-u*0.13,cy-u*0.66,u*0.25,'#64b5f6',col,lw);
+            for(let k=0;k<4;k++){ const a=k*Math.PI/2; L(cx-u*0.13+Math.cos(a)*u*0.32,cy-u*0.66+Math.sin(a)*u*0.32,cx-u*0.13+Math.cos(a)*u*0.48,cy-u*0.66+Math.sin(a)*u*0.48,'#64b5f6',lw*0.6); } break;
+        case 'scroll': // 古老卷轴：纸面 + 两端卷轴 + 符文线
+            R(cx-u*0.48,cy-u*0.42,u*0.96,u*0.84,'#efebe9',col);
+            R(cx-u*0.6,cy-u*0.52,u*0.2,u*1.04,'#8d6e63',col); R(cx+u*0.4,cy-u*0.52,u*0.2,u*1.04,'#8d6e63',col);
+            L(cx-u*0.26,cy-u*0.2,cx+u*0.22,cy-u*0.2,'#8d6e63',lw*0.7); L(cx-u*0.26,cy,cx+u*0.14,cy,'#8d6e63',lw*0.7); L(cx-u*0.26,cy+u*0.2,cx+u*0.28,cy+u*0.2,'#8d6e63',lw*0.7); break;
+        case 'earring': // 精灵耳坠：耳钩 + 水滴宝石 + 高光
+            ctx.strokeStyle='#ffd54f'; ctx.lineWidth=lw; ctx.beginPath(); ctx.arc(cx,cy-u*0.32,u*0.23,Math.PI*0.1,Math.PI*1.12); ctx.stroke();
+            P([cx,cy-u*0.08,cx+u*0.3,cy+u*0.34,cx,cy+u*0.66,cx-u*0.3,cy+u*0.34],'#4fc3f7',col);
+            C(cx-u*0.09,cy+u*0.24,u*0.09,'rgba(255,255,255,0.6)'); break;
+        case 'watch': // 远古怀表：金壳 + 表盘 + 指针 + 表链
+            C(cx,cy,u*0.57,'#ffd54f',col,lw); C(cx,cy,u*0.43,'#f5f5f5');
+            L(cx,cy,cx+u*0.04,cy-u*0.29,'#263238',lw*0.9); L(cx,cy,cx+u*0.26,cy+u*0.07,'#263238',lw*0.7);
+            for(let k=0;k<3;k++) C(cx+u*0.42+k*u*0.14,cy-u*0.6-k*u*0.09,u*0.06,null,'#ffd54f',lw*0.5); break;
+        case 'talisman': // 骑士护符：盾形徽记 + 十字
+            P([cx,cy-u*0.64,cx+u*0.54,cy-u*0.4,cx+u*0.44,cy+u*0.28,cx,cy+u*0.68,cx-u*0.44,cy+u*0.28,cx-u*0.54,cy-u*0.4],'#c0ca33',col);
+            L(cx,cy-u*0.4,cx,cy+u*0.42,'#f5f5f5',u*0.11); L(cx-u*0.28,cy-u*0.04,cx+u*0.28,cy-u*0.04,'#f5f5f5',u*0.11); break;
+        case 'silver': // 秘银锭：梯形锭 + 顶面高光
+            P([cx-u*0.64,cy+u*0.34,cx-u*0.4,cy-u*0.3,cx+u*0.4,cy-u*0.3,cx+u*0.64,cy+u*0.34],'#cfd8dc',col);
+            L(cx-u*0.4,cy-u*0.3,cx+u*0.4,cy-u*0.3,'#eceff1',u*0.1); L(cx-u*0.34,cy+u*0.06,cx+u*0.34,cy+u*0.06,'#90a4ae',lw*0.7); break;
+        case 'enchant': // 附魔长剑：长剑 + 紫光符文 + 宝石柄
+            P([cx-u*0.12,cy-u*0.72,cx+u*0.12,cy-u*0.72,cx+u*0.16,cy+u*0.18,cx,cy+u*0.38,cx-u*0.16,cy+u*0.18],'#b0bec5',col);
+            L(cx-u*0.38,cy+u*0.2,cx+u*0.38,cy+u*0.2,'#7e57c2',u*0.13); L(cx,cy+u*0.38,cx,cy+u*0.74,'#5d4037',u*0.13);
+            C(cx,cy+u*0.76,u*0.09,'#ffd54f'); C(cx+u*0.26,cy-u*0.4,u*0.07,'#7e57c2'); C(cx-u*0.24,cy-u*0.14,u*0.05,'#7e57c2'); break;
+        case 'badge': // 圣殿徽章：五角星 + 中心圆
+            ctx.beginPath();
+            for(let k=0;k<10;k++){ const a=-Math.PI/2+k*Math.PI/5, r=k%2?u*0.3:u*0.66; const px=cx+Math.cos(a)*r, py=cy+Math.sin(a)*r; k?ctx.lineTo(px,py):ctx.moveTo(px,py); }
+            ctx.closePath(); ctx.fillStyle='#ffca28'; ctx.fill(); ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.stroke(); C(cx,cy,u*0.15,'#fff8e1'); break;
+        case 'dragonscale': // 龙鳞碎片：三行叠鳞 + 裂痕
+            for(let row=0;row<3;row++) for(let colI=0;colI<3;colI++){
+                const px=cx+(colI-1)*u*0.4+(row%2?u*0.2:0), py=cy+(row-1)*u*0.36;
+                ctx.beginPath(); ctx.moveTo(px-u*0.23,py-u*0.08); ctx.quadraticCurveTo(px,py+u*0.4,px+u*0.23,py-u*0.08);
+                ctx.quadraticCurveTo(px,py-u*0.28,px-u*0.23,py-u*0.08); ctx.fillStyle='#26a69a'; ctx.fill(); ctx.strokeStyle=col; ctx.lineWidth=lw*0.6; ctx.stroke();
+            }
+            L(cx-u*0.1,cy-u*0.5,cx+u*0.06,cy+u*0.5,'#1a1c2c',lw*0.9); break;
+        case 'crown': // 骷髅王的王冠：黄金冠 + 三颗宝石 + 骷髅
+            P([cx-u*0.72,cy+u*0.4,cx-u*0.6,cy-u*0.44,cx-u*0.3,cy-u*0.05,cx,cy-u*0.6,cx+u*0.3,cy-u*0.05,cx+u*0.6,cy-u*0.44,cx+u*0.72,cy+u*0.4],'#ffd700',col);
+            R(cx-u*0.72,cy+u*0.26,u*1.44,u*0.2,'#f9a825',col);
+            C(cx-u*0.38,cy+u*0.18,u*0.09,'#e53935'); C(cx,cy+u*0.18,u*0.09,'#e53935'); C(cx+u*0.38,cy+u*0.18,u*0.09,'#e53935');
+            drawSkull(cx,cy-u*0.12,u*0.55); break;
+        default: // 未知物品兜底：通用宝石
+            C(cx,cy,u*0.32,col);
+            P([cx-u*0.28,cy-u*0.1,cx,cy+u*0.32,cx+u*0.28,cy-u*0.1],'rgba(255,255,255,0.25)');
+    }
+    ctx.restore();
+}
 function drawItemFx(x, y, s, scale, f) {
     const col = QUALITY[f.q].color;
     // 品质色徽章（深色底 + 品质描边）
     ctx.fillStyle = 'rgba(10,12,24,0.86)'; rr(x - s * 0.46, y - s * 0.46, s * 0.92, s * 0.92, 5); ctx.fill();
     ctx.strokeStyle = col; ctx.lineWidth = 2; rr(x - s * 0.46, y - s * 0.46, s * 0.92, s * 0.92, 5); ctx.stroke();
-    // 宝石图标：品质越高越大
-    const g = s * 0.20 * scale * (1 + f.q * 0.05);
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.moveTo(x, y - g); ctx.lineTo(x + g * 0.9, y - g * 0.15); ctx.lineTo(x + g * 0.55, y + g * 0.7);
-    ctx.lineTo(x - g * 0.55, y + g * 0.7); ctx.lineTo(x - g * 0.9, y - g * 0.15); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';   // 高光
-    ctx.beginPath(); ctx.moveTo(x, y - g); ctx.lineTo(x + g * 0.45, y - g * 0.15); ctx.lineTo(x, y + g * 0.1); ctx.closePath(); ctx.fill();
+    // 该物品专属造型（形状对应名字，品质越高越大）
+    drawItemIcon(f.id, x, y - s * 0.08, s * 0.30 * scale * (1 + f.q * 0.035), col);
     // 价格（品质色，与飘字呼应）
     ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(8, Math.floor(s * 0.24)) + 'px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -926,11 +1023,13 @@ function drawCodex() {
     let y = 130;
     for (const item of ITEMS) {
         const n = player.codex[item.id] || 0;
+        const icol = n > 0 ? QUALITY[item.qMax].color : '#555';
+        drawItemIcon(item.id, 42, y, 11, icol);   // 图鉴也用专属造型，名字与形象一一对应
         ctx.textAlign = 'left';
-        ctx.fillStyle = n > 0 ? QUALITY[item.qMax].color : '#444';
+        ctx.fillStyle = n > 0 ? QUALITY[item.qMax].color : '#666';
         ctx.font = '13px sans-serif';
         const topVal = item.base * QUALITY[item.qMax].mult;
-        ctx.fillText((n > 0 ? '◆ ' : '◇ ') + item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 30, y);
+        ctx.fillText(item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 62, y);
         y += 26; if (y > screenHeight - 70) break;
     }
     drawButton({ x: screenWidth / 2 - 90, y: screenHeight - 60, w: 180, h: 44, label: '返回' }, false);
