@@ -85,7 +85,17 @@ const UI_SLICES = {
     icon_ench_sword:  'images/ui/icon_equip_ench_sword@v1.png',
     icon_temple_badge: 'images/ui/icon_equip_temple_badge@v1.png',
     icon_dragon_scale: 'images/ui/icon_equip_dragon_scale@v1.png',
-    icon_crown:       'images/ui/icon_equip_crown@v1.png'
+    icon_crown:       'images/ui/icon_equip_crown@v1.png',
+    // B3 第二批（v5.5.0）：图鉴卡片底（空底，装备图形由 ICON_BY_ID 叠加；六色独立资源不运行时染色）
+    codex_card_q0: 'images/ui/ui_codex_card_q0@v1.png',              // 64×64 逻辑，九宫格 8/8/8/8
+    codex_card_q1: 'images/ui/ui_codex_card_q1@v1.png',
+    codex_card_q2: 'images/ui/ui_codex_card_q2@v1.png',
+    codex_card_q3: 'images/ui/ui_codex_card_q3@v1.png',
+    codex_card_q4: 'images/ui/ui_codex_card_q4@v1.png',
+    codex_card_q5: 'images/ui/ui_codex_card_q5@v1.png',
+    // B4（v5.5.0）：骷髅击杀形象双帧（红光晕预烘焙，程序只做亮/暗交替；合规红线：卡通微萌非写实）
+    skeleton_f1:   'images/ui/ui_battle_skeleton_f1@v1.png',         // 脉冲峰帧（亮）
+    skeleton_f2:   'images/ui/ui_battle_skeleton_f2@v1.png'          // 脉冲谷帧（暗）
 };
 // 装备 id → 切图键映射（与代码 ITEMS id 一一对应，勿调换）
 const ICON_BY_ID = {
@@ -151,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.4.0',
+    version: '5.5.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -976,6 +986,10 @@ function drawCellFx(now, opts) {
 function drawMineFx(x, y, s, scale, now) {
     // 自适应基准：外径（含光晕/骷髅/叉号）恒 ≤ s × FX_MAX_RATIO，任何难度都不溢出格子
     const R = s * FX_MAX_RATIO / 2;   // 最大半径
+    // B4 骷髅双帧切图优先（v5.5.0）：红光晕已预烘焙，程序只做亮/暗交替（600ms 亮 → 500ms 暗循环）
+    const frameKey = ((now % 1100) < 600) ? 'skeleton_f1' : 'skeleton_f2';
+    if (drawSlice(frameKey, x - s * FX_MAX_RATIO / 2 * scale, y - s * FX_MAX_RATIO / 2 * scale, s * FX_MAX_RATIO * scale, s * FX_MAX_RATIO * scale)) return;
+    // —— 程序化兜底（切图未就绪时）——
     // 红色呼吸光晕：让"踩雷"位置一眼可见
     const pulse = 0.5 + 0.5 * Math.sin(now / 110);
     ctx.fillStyle = 'rgba(229,57,53,' + (0.18 + 0.22 * pulse) + ')';
@@ -1361,17 +1375,19 @@ function drawCodex() {
     const got = ITEMS.filter(x => player.codex[x.id]).length;
     ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
     ctx.fillText('已见过 ' + got + '/' + ITEMS.length + ' 种（颜色=最高品质价）', screenWidth / 2, 90);
-    let y = 130;
+    let y = 136;
     for (const item of ITEMS) {
         const n = player.codex[item.id] || 0;
         const icol = n > 0 ? QUALITY[item.qMax].color : '#555';
+        // B3 第二批卡片底（v5.5.0）：六色空底按 qMax 九宫格绘制，装备图形叠加居中（切图未就绪则跳过，不影响原布局）
+        if (n > 0) drawSlice9('codex_card_q' + item.qMax, 42 - 15, y - 15, 30, 30, 4, 4, 4, 4);
         drawItemIcon(item.id, 42, y, 11, icol);   // 图鉴也用专属造型，名字与形象一一对应
         ctx.textAlign = 'left';
         ctx.fillStyle = n > 0 ? QUALITY[item.qMax].color : '#666';
         ctx.font = '13px sans-serif';
         const topVal = item.base * QUALITY[item.qMax].mult;
-        ctx.fillText(item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 62, y);
-        y += 26; if (y > screenHeight - 70) break;
+        ctx.fillText(item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 64, y);
+        y += 28; if (y > screenHeight - 70) break;
     }
     drawButton({ x: screenWidth / 2 - 90, y: screenHeight - 60, w: 180, h: 44, label: '返回' }, false);
 }
