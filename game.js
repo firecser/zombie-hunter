@@ -39,10 +39,86 @@ function resizeCanvas() {
 resizeCanvas();
 if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', resizeCanvas);
 
+// ==================== B1 冻结切图接入（v5.3.0 · 20 项全部冻结，规格见 UI/正式UI/slices/B1切图参数表_v1.md）====================
+// 切图均为透明底 @2x，逻辑坐标 = PNG 坐标 ÷ 2；未加载完成时一律走原程序化绘制兜底（fallback），任何环境可跑。
+const UI_SLICES = {
+    panel_default: 'images/ui/ui_common_panel_default@v1.png',        // 96×96 逻辑，九宫格 8/8/8/8
+    panel_popup:   'images/ui/ui_common_panel_popup@v1.png',          // 128×128 逻辑，九宫格 12/12/12/12
+    btn_p_normal:  'images/ui/ui_common_btn_primary_normal@v1.png',   // 112×64 逻辑，九宫格 16/12/16/16
+    btn_p_press:   'images/ui/ui_common_btn_primary_press@v1.png',
+    btn_p_disable: 'images/ui/ui_common_btn_primary_disable@v1.png',
+    btn_s_normal:  'images/ui/ui_common_btn_secondary_normal@v1.png', // 112×56 逻辑，九宫格 16/12/16/16
+    btn_s_press:   'images/ui/ui_common_btn_secondary_press@v1.png',
+    btn_s_disable: 'images/ui/ui_common_btn_secondary_disable@v1.png',
+    bar_track:     'images/ui/ui_battle_bar_track@v1.png',            // 32×16 逻辑，九宫格 4/2/4/2（内容带纵向 4..12）
+    bar_ap:        'images/ui/ui_battle_bar_ap@v1.png',
+    bar_guarantee: 'images/ui/ui_battle_bar_guarantee@v1.png',
+    money_board:   'images/ui/ui_result_money_board@v1.png',          // 200×56 逻辑，九宫格 12/12/12/12
+    loot_row:      'images/ui/ui_result_loot_row@v1.png',             // 384×48 逻辑，九宫格 4/4/4/4
+    loot_row_hl:   'images/ui/ui_result_loot_row_highlight@v1.png',
+    badge_q0:      'images/ui/ui_battle_loot_badge_q0@v1.png',        // 22×22 逻辑，整图使用
+    badge_q1:      'images/ui/ui_battle_loot_badge_q1@v1.png',
+    badge_q2:      'images/ui/ui_battle_loot_badge_q2@v1.png',
+    badge_q3:      'images/ui/ui_battle_loot_badge_q3@v1.png',
+    badge_q4:      'images/ui/ui_battle_loot_badge_q4@v1.png',
+    badge_q5:      'images/ui/ui_battle_loot_badge_q5@v1.png'
+};
+const uiImgs = {};
+function createUiImage() {
+    // 微信开发者工具「预编译」会静态扫描 wx.createImage().src 直接赋值，变量路径会误报 ENOENT——用间接调用规避（与 legacy createGameImage 同源）
+    if (IS_WX) { const factory = wx.createImage; return factory(); }
+    return new Image();
+}
+function loadUiSlices() {
+    for (const k in UI_SLICES) {
+        const im = createUiImage();
+        im.onload = () => { im.__ok = true; };
+        im.onerror = () => { console.log('UI切图加载失败:', k); };
+        im.src = UI_SLICES[k];
+        uiImgs[k] = im;
+    }
+}
+// 整图拉伸绘制（徽章等无九宫格资源）。返回 false = 切图未就绪，调用方走 fallback
+function drawSlice(k, x, y, w, h) {
+    const im = uiImgs[k];
+    if (!im || !im.__ok) return false;
+    ctx.drawImage(im, x, y, w, h);
+    return true;
+}
+// 九宫格拉伸绘制：边距传逻辑值（内部 ×2 映射到 PNG），四角不变形
+function drawSlice9(k, x, y, w, h, ml, mt, mr, mb) {
+    const im = uiImgs[k];
+    if (!im || !im.__ok) return false;
+    const W = im.width, H = im.height;
+    const l = ml * 2, t = mt * 2, r = mr * 2, b = mb * 2;
+    const sw = W - l - r, sh = H - t - b;
+    const dw = w - ml - mr, dh = h - mt - mb;
+    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return false;
+    const sx = [0, l, l + sw, W], sy = [0, t, t + sh, H];
+    const dx = [x, x + ml, x + ml + dw, x + w], dy = [y, y + mt, y + mt + dh, y + h];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const cw = sx[i + 1] - sx[i], ch = sy[j + 1] - sy[j];
+        if (cw <= 0 || ch <= 0) continue;
+        ctx.drawImage(im, sx[i], sy[j], cw, ch, dx[i], dy[j], dx[i + 1] - dx[i], dy[j + 1] - dy[j]);
+    }
+    return true;
+}
+// 按钮按压态跟踪：每帧 render 登记，触摸开始命中即记录，抬起清除（与点击判定同一坐标源）
+let uiButtons = [];
+let pressedLabel = null;
+function hitUiButton(x, y) {
+    for (let i = uiButtons.length - 1; i >= 0; i--) {
+        const b = uiButtons[i];
+        if (b.disabled) continue;
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+    }
+    return null;
+}
+
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.2.1',
+    version: '5.3.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -793,17 +869,24 @@ function rr(x, y, w, h, r) {
     ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
 }
 function drawButton(b, primary) {
+    uiButtons.push(b);
     ctx.save();
-    ctx.fillStyle = primary ? '#0f3460' : '#2d2f44';
-    rr(b.x, b.y + 4, b.w, b.h, 8); ctx.fill();
-    ctx.fillStyle = primary ? '#ffc107' : '#4a4e69';
-    rr(b.x, b.y, b.w, b.h, 8); ctx.fill();
-    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; rr(b.x, b.y, b.w, b.h, 8); ctx.stroke();
-    ctx.fillStyle = primary ? '#1a1c2c' : '#ffffff';
+    // B1 冻结切图：press 阴影带已在图内（参数表 4-1），按下无需再整体下移
+    const st = b.disabled ? 'disable' : (pressedLabel === b.label ? 'press' : 'normal');
+    const img = primary ? 'btn_p_' + st : 'btn_s_' + st;
+    if (!drawSlice9(img, b.x, b.y, b.w, b.h, 16, 12, 16, 16)) {
+        // fallback：切图未就绪时按 v5.2.1 程序化样式
+        ctx.fillStyle = primary ? '#0f3460' : '#2d2f44';
+        rr(b.x, b.y + 4, b.w, b.h, 8); ctx.fill();
+        ctx.fillStyle = primary ? '#ffc107' : '#4a4e69';
+        rr(b.x, b.y, b.w, b.h, 8); ctx.fill();
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; rr(b.x, b.y, b.w, b.h, 8); ctx.stroke();
+    }
+    ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.45)' : (primary ? '#1a1c2c' : '#ffffff');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = 'bold 18px sans-serif';
     ctx.fillText(b.label, b.x + b.w / 2, b.y + (b.sub ? b.h / 2 - 8 : b.h / 2));
-    if (b.sub) { ctx.font = '12px sans-serif'; ctx.fillStyle = primary ? '#333' : '#b8c0cc'; ctx.fillText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 12); }
+    if (b.sub) { ctx.font = '12px sans-serif'; ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.35)' : (primary ? '#333' : '#b8c0cc'); ctx.fillText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 12); }
     ctx.restore();
 }
 function drawSkull(x, y, size) {
@@ -820,30 +903,41 @@ function drawSkull(x, y, size) {
     ctx.restore();
 }
 // 推入格子临时形象（雷/物品），在格子位置驻留数秒后自动消失
+// B4 时序（开发侧确认 2026-12-07，规格区间 120–180ms 取中值）：徽章层延后 FX_STAGGER_MS 弹入，骷髅层立即
+const FX_STAGGER_MS = 150;
 function pushCellFx(type, r, c, extra) {
     const now = Date.now();
     const dur = type === 'mine' ? FX_MINE_MS : FX_ITEM_MS;
-    cellFx.push(Object.assign({ type, r, c, born: now, until: now + dur }, extra || {}));
+    const born = now + (type === 'item' ? FX_STAGGER_MS : 0);   // 徽章错峰：骷髅先弹入，徽章 150ms 后跟进
+    cellFx.push(Object.assign({ type, r, c, born: born, until: born + dur }, extra || {}));
     if (cellFx.length > 40) cellFx.shift();
 }
 // 绘制格子临时形象（弹出+淡出动画）；opts.mineOnly 用于结算遮罩上单独重绘雷
+// B4 层序（开发侧确认 2026-12-07）：L3 下层=装备徽章 → L3 上层=骷髅形象；两遍绘制保证同格同帧不互相覆盖。
+// 混合模式：全部 source-over + globalAlpha，不使用 globalCompositeOperation（微信 canvas 2d 兼容/性能考虑）；
+// 发光/阴影等效果全部预烘焙在切图内。B4 骷髅切图到位后仅需替换 drawMineFx 内部实现，层序与时序代码不动。
 function drawCellFx(now, opts) {
     opts = opts || {};
     const d = CD();
     cellFx = cellFx.filter(f => f.until > now);
-    for (const f of cellFx) {
-        if (opts.mineOnly && f.type !== 'mine') continue;
-        const age = now - f.born, dur = f.until - f.born;
-        let scale = 1, alpha = 1;
-        if (age < 220) scale = 0.55 + 0.55 * Math.sin((age / 220) * Math.PI * 0.5); // 弹入
-        if (dur - age < 350) alpha = Math.max(0, (dur - age) / 350);                  // 淡出
-        alpha *= (opts.alpha || 1);
-        const x = 12 + f.c * d.cell + d.cell / 2;
-        const y = 220 + f.r * d.cell + d.cell / 2;
-        ctx.save(); ctx.globalAlpha = alpha;
-        if (f.type === 'mine') drawMineFx(x, y, d.cell, scale, now);
-        else drawItemFx(x, y, d.cell, scale, f);
-        ctx.restore();
+    const passes = opts.mineOnly ? ['mine'] : ['item', 'mine'];   // 先徽章（下层）后骷髅（上层）
+    for (const pass of passes) {
+        for (const f of cellFx) {
+            if (f.type !== pass) continue;
+            if (opts.mineOnly && f.type !== 'mine') continue;
+            const age = now - f.born, dur = f.until - f.born;
+            if (age < 0) continue;                                 // 错峰期：尚未弹入
+            let scale = 1, alpha = 1;
+            if (age < 220) scale = 0.55 + 0.55 * Math.sin((age / 220) * Math.PI * 0.5); // 弹入
+            if (dur - age < 350) alpha = Math.max(0, (dur - age) / 350);                  // 淡出
+            alpha *= (opts.alpha || 1);
+            const x = 12 + f.c * d.cell + d.cell / 2;
+            const y = 220 + f.r * d.cell + d.cell / 2;
+            ctx.save(); ctx.globalAlpha = alpha;
+            if (f.type === 'mine') drawMineFx(x, y, d.cell, scale, now);
+            else drawItemFx(x, y, d.cell, scale, f);
+            ctx.restore();
+        }
     }
 }
 function drawMineFx(x, y, s, scale, now) {
@@ -967,16 +1061,24 @@ function drawItemIcon(id, cx, cy, u, col) {
 }
 function drawItemFx(x, y, s, scale, f) {
     const col = QUALITY[f.q].color;
-    const B = s * FX_MAX_RATIO;   // 徽章外径 = 格子 × 0.72，留出边距不溢出
-    // 品质色徽章（深色底 + 品质描边）
-    ctx.fillStyle = 'rgba(10,12,24,0.86)'; rr(x - B / 2, y - B / 2, B, B, 5); ctx.fill();
-    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.03); rr(x - B / 2, y - B / 2, B, B, 5); ctx.stroke();
-    // 该物品专属造型（形状对应名字）：半尺寸基于徽章，品质微增；造型内含 u*1.12 圆底，故用 0.32*B 保守收口
-    drawItemIcon(f.id, x, y - B * 0.06, B * 0.32 * scale * (1 + f.q * 0.02), col);
-    // 价格（品质色，与飘字呼应）
-    ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(7, Math.floor(B * 0.24)) + 'px sans-serif';
+    // B1 第二批徽章底环（q0..q5 一一对应品质，禁止调换）：整图使用，外径取 min(22 逻辑, 格子×0.72)——72% 约束优先
+    const B = Math.min(22, s * FX_MAX_RATIO);
+    const R = B / 2 * scale;
+    // 右下角定位（规格：徽章固定右下角，不得覆盖骷髅轮廓；格心坐标 → 右下角内缩 2px）
+    const bx = x + s / 2 - 2 - R, by = y + s / 2 - 2 - R;
+    // 底环：切图优先（环内空底），fallback 程序化圆环
+    if (!drawSlice('badge_q' + f.q, bx - R, by - R, R * 2, R * 2)) {
+        ctx.fillStyle = 'rgba(10,12,24,0.86)';
+        ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.03);
+        ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.stroke();
+    }
+    // 该物品专属造型叠在环内（环内径≈18 逻辑 → 半尺寸 7 左右），形状对应名字
+    drawItemIcon(f.id, bx, by, R * 0.62 * scale * (1 + f.q * 0.02), col);
+    // 价格（品质色，与飘字呼应）：徽章左上方，不与徽章/骷髅压位
+    ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(7, Math.floor(B * 0.26)) + 'px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('¥' + f.value, x, y + B * 0.33);
+    ctx.fillText('¥' + f.value, bx - R - 2, by - R - 2);
 }
 function drawMenu() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
@@ -997,7 +1099,7 @@ function drawMenu() {
     const by = screenHeight - 150;
     drawButton({ x: 14, y: by, w: 100, h: 44, label: '图鉴' }, false);
     drawButton({ x: screenWidth / 2 - 60, y: by, w: 120, h: 44, label: '好友榜' }, false);
-    drawButton({ x: screenWidth - 114, y: by, w: 100, h: 44, label: '宝箱' }, true);
+    drawButton({ x: screenWidth - 114, y: by, w: 100, h: 44, label: '宝箱', disabled: player.dailyLast === new Date().toDateString() }, true);
     ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = '11px sans-serif';
     ctx.fillText('长按格子插旗 · 关卡+自由模式 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20);
 }
@@ -1087,21 +1189,31 @@ function drawLootHud(d) {
     const rc = 'hsl(' + Math.round(rate * 120) + ',75%,55%)';
     ctx.textAlign = 'right'; ctx.fillStyle = rc; ctx.font = 'bold 15px sans-serif';
     ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 106);
-    // 行动力条（y=122，高10）：剩余比例 绿→红，低于25%红色脉冲
+    // 行动力条（B1 切图：track 槽逻辑高 16 含上下 4px 透明延伸区，可见内容带 y+4..y+12；填充须对齐内容带——参数表 4-2）
     const sp = stepsLeft / Math.max(1, stepsTotal);
     const lowSteps = sp < 0.25;
     const pulse = lowSteps ? (0.5 + 0.5 * Math.sin(Date.now() / 140)) : 0;
     const sc = lowSteps ? 'rgb(229,' + Math.round(57 + 60 * pulse) + ',53)' : 'hsl(' + Math.round(sp * 120) + ',75%,55%)';
-    ctx.fillStyle = '#2d2f44'; rr(12, 122, screenWidth - 24, 10, 5); ctx.fill();
-    ctx.fillStyle = sc; rr(12, 122, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
-    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, 122, screenWidth - 24, 10, 5); ctx.stroke();
+    if (drawSlice9('bar_track', 12, 118, screenWidth - 24, 16, 4, 2, 4, 2)) {
+        // 切图槽 + 程序化动态色填充（bar_ap 静态绿渐变与「越少越红」规则冲突，见文档 B4 批注；颜色规则优先）
+        ctx.fillStyle = sc; rr(16, 122, Math.max(12, (screenWidth - 32) * sp), 8, 4); ctx.fill();
+    } else {
+        ctx.fillStyle = '#2d2f44'; rr(12, 122, screenWidth - 24, 10, 5); ctx.fill();
+        ctx.fillStyle = sc; rr(12, 122, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, 122, screenWidth - 24, 10, 5); ctx.stroke();
+    }
     ctx.textAlign = 'left'; ctx.fillStyle = lowSteps ? '#ff5252' : '#cfd8dc'; ctx.font = 'bold 11px sans-serif';
     ctx.fillText('行动力 ' + stepsLeft, 16, 139);
-    // 保底进度条（y=150）：击杀进度（和保底数字视觉联动）
-    const bw = screenWidth - 24, by = 148, bh = 8;
-    ctx.fillStyle = '#2d2f44'; rr(12, by, bw, bh, 4); ctx.fill();
-    ctx.fillStyle = rc; rr(12, by, Math.max(bh, bw * rate), bh, 4); ctx.fill();
-    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, by, bw, bh, 4); ctx.stroke();
+    // 保底进度条（B1 切图同上）：击杀进度（和保底数字视觉联动）
+    const bw = screenWidth - 24, by = 146, bh = 16;
+    if (drawSlice9('bar_track', 12, by, bw, bh, 4, 2, 4, 2)) {
+        // 同上：填充保留动态色（hsl 红→绿随保底率），槽为切图
+        ctx.fillStyle = rc; rr(16, by + 4, Math.max(12, (bw - 8) * rate), 8, 4); ctx.fill();
+    } else {
+        ctx.fillStyle = '#2d2f44'; rr(12, by + 2, bw, 8, 4); ctx.fill();
+        ctx.fillStyle = rc; rr(12, by + 2, Math.max(8, bw * rate), 8, 4); ctx.fill();
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, by + 2, bw, 8, 4); ctx.stroke();
+    }
 }
 // 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
 function resultButtons() {
@@ -1114,6 +1226,8 @@ function resultButtons() {
     return btns;
 }
 function drawItemRow(it, x, y) {
+    // B1 第二批行底板：保住=highlight 绿描边、被抢=常态灰（近失可控表达——参数表 6-2），文字仍由 Canvas 渲染
+    drawSlice9(it.keep ? 'loot_row_hl' : 'loot_row', x - 10, y - 14, 240, 24, 4, 4, 4, 4);
     const col = it.keep ? QUALITY[it.q].color : '#555a6e';
     ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.font = '13px sans-serif';
     ctx.fillText(it.name, x, y);
@@ -1128,6 +1242,10 @@ function drawResult() {
     ctx.fillStyle = 'rgba(10,12,24,0.88)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     // 踩雷的骷髅形象在遮罩之上补绘（失败瞬间的信息不能被遮罩吞掉）
     if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
+    // B1 面板底板（结算复用 panel_popup——参数表 4-4），底边随按钮栈长度动态伸展
+    const rb = resultButtons();
+    const panelBottom = rb.length ? rb[rb.length - 1].y + rb[rb.length - 1].h + 16 : screenHeight / 2 + 180;
+    drawSlice9('panel_popup', screenWidth / 2 - 190, screenHeight / 2 - 200, 380, panelBottom - (screenHeight / 2 - 200), 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 28px sans-serif';
     ctx.fillText(gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽', screenWidth / 2, screenHeight / 2 - 168);
@@ -1137,14 +1255,15 @@ function drawResult() {
         ctx.fillStyle = '#ffc107'; ctx.font = 'bold 14px sans-serif';
         ctx.fillText('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', screenWidth / 2, screenHeight / 2 - 116);
     }
-    // 战利品分家清单（最多6行 + 溢出计数）
+    // 战利品分家清单（最多6行 + 溢出计数；行高 24 对齐 loot_row 切图底板）
     const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 6);
-    let ry = screenHeight / 2 - 88;
+    let ry = screenHeight / 2 - 92;
     ctx.font = '13px sans-serif';
-    for (const it of show) { drawItemRow(it, screenWidth / 2 - 110, ry); ry += 20; }
-    if (runItems.length > 6) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('…还有 ' + (runItems.length - 6) + ' 件', screenWidth / 2, ry); ry += 20; }
+    for (const it of show) { drawItemRow(it, screenWidth / 2 - 110, ry); ry += 24; }
+    if (runItems.length > 6) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('…还有 ' + (runItems.length - 6) + ' 件', screenWidth / 2, ry); ry += 24; }
     if (runValue === 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('空手而归，下局再战', screenWidth / 2, ry - 10); }
-    // 带出大数字
+    // 带出大数字（金额底板 B1 第二批：九宫格 12/12/12/12，横向拉伸容纳三块金额）
+    drawSlice9('money_board', screenWidth / 2 - 140, screenHeight / 2 + 34, 280, 56, 12, 12, 12, 12);
     if (gameOverWin) {
         // ×1.5 加成层级：小计 → 加成 → 总计
         const sub = runValue, tot = outcome.total;
@@ -1218,12 +1337,14 @@ function drawCodex() {
 function drawToast() {
     const now = Date.now();
     if (toastMsg && toastMsg.until > now) {
-        ctx.fillStyle = 'rgba(15,52,96,0.92)'; rr(screenWidth / 2 - 130, 100, 260, 40, 10); ctx.fill();
+        drawSlice9('panel_default', screenWidth / 2 - 130, 100, 260, 40, 8, 8, 8, 8) ||
+        (ctx.fillStyle = 'rgba(15,52,96,0.92)', rr(screenWidth / 2 - 130, 100, 260, 40, 10), ctx.fill());
         ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px sans-serif';
         ctx.fillText(toastMsg.text, screenWidth / 2, 120);
     }
     if (adToast && adToast.until > now) {
-        ctx.fillStyle = 'rgba(0,0,0,0.8)'; rr(screenWidth / 2 - 120, screenHeight - 180, 240, 40, 10); ctx.fill();
+        drawSlice9('panel_default', screenWidth / 2 - 120, screenHeight - 180, 240, 40, 8, 8, 8, 8) ||
+        (ctx.fillStyle = 'rgba(0,0,0,0.8)', rr(screenWidth / 2 - 120, screenHeight - 180, 240, 40, 10), ctx.fill());
         ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '13px sans-serif';
         ctx.fillText(adToast.text, screenWidth / 2, screenHeight - 160);
     }
@@ -1231,6 +1352,8 @@ function drawToast() {
 // 行动力耗尽面板（叠在棋盘上）：补给或结算，按钮布局与点击同一来源
 function drawRefillPanel() {
     ctx.fillStyle = 'rgba(10,12,24,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    // B1 弹窗面板底板（补给弹层复用 panel_popup——参数表 4-4）
+    drawSlice9('panel_popup', screenWidth / 2 - 170, screenHeight / 2 - 120, 340, 290, 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ff5252'; ctx.font = 'bold 26px sans-serif';
     ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 70);
@@ -1244,6 +1367,7 @@ function drawRefillPanel() {
 }
 function render() {
     if (!ctx) return;
+    uiButtons = [];   // 每帧重置按钮登记（按压态与点击判定同一来源）
     if (scene === 'menu') drawMenu();
     else if (scene === 'game') { drawGame(); if (refillPending) drawRefillPanel(); }
     else if (scene === 'result') drawResult();
@@ -1265,20 +1389,24 @@ let touchStart = null;
 if (IS_WX) {
     wx.onTouchStart((e) => {
         const t = e.touches[0]; touchStart = { x: t.clientX, y: t.clientY, t: Date.now() };
+        const hb = hitUiButton(t.clientX, t.clientY);        // v5.3.0 按压态：命中即记录，切图 press 态生效
+        pressedLabel = hb ? hb.label : null;
     });
     wx.onTouchEnd((e) => {
         if (!touchStart) return;
         const t = e.changedTouches[0];
         const longPress = (Date.now() - touchStart.t) > 420;
+        pressedLabel = null;
         handleTap(t.clientX, t.clientY, longPress);
         touchStart = null;
     });
 } else {
-    canvas.addEventListener('mousedown', (e) => { const r = canvas.getBoundingClientRect(); touchStart = { x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now() }; });
+    canvas.addEventListener('mousedown', (e) => { const r = canvas.getBoundingClientRect(); touchStart = { x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now() }; pressedLabel = (hitUiButton(e.clientX - r.left, e.clientY - r.top) || {}).label || null; });
     canvas.addEventListener('mouseup', (e) => {
         if (!touchStart) return;
         const r = canvas.getBoundingClientRect();
         const longPress = (Date.now() - touchStart.t) > 420 || e.button === 2;
+        pressedLabel = null;
         handleTap(e.clientX - r.left, e.clientY - r.top, longPress);
         touchStart = null;
     });
@@ -1293,6 +1421,7 @@ if (typeof setInterval === 'function') setInterval(loop, 33);
 else if (IS_WX) (function wxLoop(){ loop(); setTimeout(wxLoop, 33); })();
 
 // ==================== 首次进入 ====================
+loadUiSlices();   // v5.3.0 B1 冻结切图预载（未就绪期间走程序化兜底，无白屏风险）
 track('app_launch', { v: GAME_INFO.version, src: launchSource });
 if (launchSource === 'share') {
     track('share_open', { phase: 'launch', lv: launchQuery.lv || '', v: Number(launchQuery.v) || 0 });
