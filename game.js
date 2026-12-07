@@ -1,4 +1,5 @@
-// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.0
+// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.1
+// v4.2.1：格子临时形象层——踩雷驻留骷髅(2.6s红脉冲)/掉宝驻留品质色战利品图标(2.2s)，弹出+淡出动画
 // v4.2.0：搜打撤掉宝重构——掉具体物品(20种×6品质)、局外估值、单局最佳评分
 //   带出规则(界面传达,不靠文字)：撤离保底条实时可视化 / 失败结算战利品分家 / 胜利×1.5跳字
 // v4.1.0：羊了个羊式关卡结构（教学关必过 + 第2关21%雷密度陡坡 + 第3关起阶梯 + 近失结算）
@@ -33,7 +34,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '4.2.0',
+    version: '4.2.1',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '在新手村驱散骷髅怪，搜刮战利品带出村庄，追求单局带出价值更高。'
@@ -197,6 +198,8 @@ let gameOverWin = false;
 let reviveUsed = 0;
 let doubleGoldUsed = false;
 let lootPopups = [];   // 掉宝飘字动画
+let cellFx = [];       // 格子临时形象层 [{r,c,type:'mine'|'item',q,value,name,born,until}]
+const FX_MINE_MS = 2600, FX_ITEM_MS = 2200;  // 雷/物品形象驻留时长（毫秒）
 let runItems = [];     // 本局战利品 [{id,name,q,value,keep}]（keep=失败结算时是否保住）
 let runValue = 0;      // 本局战利品总价值
 let toastMsg = null;
@@ -342,7 +345,7 @@ function startCore(d) {
     board = buildBoard(d);
     firstClick = true; openedCount = 0; flagsPlaced = 0;
     gameOverWin = false; reviveUsed = 0; doubleGoldUsed = false;
-    lootPopups = []; toastMsg = null;
+    lootPopups = []; cellFx = []; toastMsg = null;
     runItems = []; runValue = 0;
     gameStartAt = Date.now();
     totalSafe = d.cols * d.rows - d.mines;
@@ -377,6 +380,8 @@ function floodOpen(r, c) {
     }
 }
 function hitMine(r, c) {
+    // 踩雷即在格子上驻留骷髅形象几秒（覆盖所有分支：教学/保险针/复活/失败）
+    pushCellFx('mine', r, c);
     // 教学关不死：免费拆除，保证"第1关必过"
     if (curMode === 'level' && curLevel === 1) {
         defuseMine(r, c);
@@ -489,6 +494,7 @@ function grantLoot(item, q, value, r, c) {
     const oy = 220 + r * d.cell + d.cell / 2;
     runItems.push({ id: item.id, name: item.name, q, value, keep: true });
     runValue += value;
+    pushCellFx('item', r, c, { q, value, name: item.name });   // 格子上驻留物品图标几秒
     lootPopups.push({ x: ox, y: oy, text: item.name + ' ¥' + value, color: QUALITY[q].color, until: Date.now() + 1400 });
     AudioFX.loot(Math.min(q, 3));
     player.codex[item.id] = (player.codex[item.id] || 0) + 1;
@@ -652,6 +658,65 @@ function drawSkull(x, y, size) {
     for (let i = -2; i <= 2; i++) ctx.fillRect(x + i * size * 0.11 - 1, y + size * 0.2, 2, size * 0.16);
     ctx.restore();
 }
+// 推入格子临时形象（雷/物品），在格子位置驻留数秒后自动消失
+function pushCellFx(type, r, c, extra) {
+    const now = Date.now();
+    const dur = type === 'mine' ? FX_MINE_MS : FX_ITEM_MS;
+    cellFx.push(Object.assign({ type, r, c, born: now, until: now + dur }, extra || {}));
+    if (cellFx.length > 40) cellFx.shift();
+}
+// 绘制格子临时形象（弹出+淡出动画）；opts.mineOnly 用于结算遮罩上单独重绘雷
+function drawCellFx(now, opts) {
+    opts = opts || {};
+    const d = CD();
+    cellFx = cellFx.filter(f => f.until > now);
+    for (const f of cellFx) {
+        if (opts.mineOnly && f.type !== 'mine') continue;
+        const age = now - f.born, dur = f.until - f.born;
+        let scale = 1, alpha = 1;
+        if (age < 220) scale = 0.55 + 0.55 * Math.sin((age / 220) * Math.PI * 0.5); // 弹入
+        if (dur - age < 350) alpha = Math.max(0, (dur - age) / 350);                  // 淡出
+        alpha *= (opts.alpha || 1);
+        const x = 12 + f.c * d.cell + d.cell / 2;
+        const y = 220 + f.r * d.cell + d.cell / 2;
+        ctx.save(); ctx.globalAlpha = alpha;
+        if (f.type === 'mine') drawMineFx(x, y, d.cell, scale, now);
+        else drawItemFx(x, y, d.cell, scale, f);
+        ctx.restore();
+    }
+}
+function drawMineFx(x, y, s, scale, now) {
+    // 红色呼吸光晕：让"踩雷"位置一眼可见
+    const pulse = 0.5 + 0.5 * Math.sin(now / 110);
+    ctx.fillStyle = 'rgba(229,57,53,' + (0.18 + 0.22 * pulse) + ')';
+    ctx.beginPath(); ctx.arc(x, y, s * (0.52 + 0.10 * pulse), 0, 7); ctx.fill();
+    ctx.strokeStyle = '#e53935'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, s * 0.5, 0, 7); ctx.stroke();
+    drawSkull(x, y, s * 1.05 * scale);
+    // 叉号强调（危险信号）
+    const k = s * 0.42;
+    ctx.strokeStyle = '#ff5252'; ctx.lineWidth = Math.max(2, s * 0.08);
+    ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k);
+    ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
+}
+function drawItemFx(x, y, s, scale, f) {
+    const col = QUALITY[f.q].color;
+    // 品质色徽章（深色底 + 品质描边）
+    ctx.fillStyle = 'rgba(10,12,24,0.86)'; rr(x - s * 0.46, y - s * 0.46, s * 0.92, s * 0.92, 5); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 2; rr(x - s * 0.46, y - s * 0.46, s * 0.92, s * 0.92, 5); ctx.stroke();
+    // 宝石图标：品质越高越大
+    const g = s * 0.20 * scale * (1 + f.q * 0.05);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(x, y - g); ctx.lineTo(x + g * 0.9, y - g * 0.15); ctx.lineTo(x + g * 0.55, y + g * 0.7);
+    ctx.lineTo(x - g * 0.55, y + g * 0.7); ctx.lineTo(x - g * 0.9, y - g * 0.15); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';   // 高光
+    ctx.beginPath(); ctx.moveTo(x, y - g); ctx.lineTo(x + g * 0.45, y - g * 0.15); ctx.lineTo(x, y + g * 0.1); ctx.closePath(); ctx.fill();
+    // 价格（品质色，与飘字呼应）
+    ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(8, Math.floor(s * 0.24)) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('¥' + f.value, x, y + s * 0.32);
+}
 function drawMenu() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -711,6 +776,8 @@ function drawGame() {
         ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
         ctx.restore();
     }
+    // 格子临时形象（骷髅/战利品图标）：叠在棋盘之上
+    drawCellFx(Date.now());
     // 道具栏
     const keys = ['hint','xray','sweeper','doublecard'], labels = ['洞察','透视','扫雷','翻倍'];
     const bw = 64, gap = 8, total = 4 * bw + 3 * gap, sx = (screenWidth - total) / 2, sy = screenHeight - 104;
@@ -784,6 +851,8 @@ function drawItemRow(it, x, y) {
 function drawResult() {
     drawGame();
     ctx.fillStyle = 'rgba(10,12,24,0.88)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    // 踩雷的骷髅形象在遮罩之上补绘（失败瞬间的信息不能被遮罩吞掉）
+    if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 28px sans-serif';
     ctx.fillText(gameOverWin ? '村庄已净化！' : '被骷髅怪抓住了', screenWidth / 2, screenHeight / 2 - 168);
