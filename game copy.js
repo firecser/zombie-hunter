@@ -1,4 +1,5 @@
-// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.2
+// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.3
+// v4.2.3：雷/物品形象随格子自适应——统一外径≤格子×0.72(FX_MAX_RATIO)，修复第二关12x12图标溢出格子
 // v4.2.2：20种物品专属造型——每种物品按名字绘制独立图标(草鞋/短剑/王冠/卷轴/怀表…)，替换统一宝石；图鉴同款造型
 // v4.2.1：格子临时形象层——踩雷驻留骷髅(2.6s红脉冲)/掉宝驻留品质色战利品图标(2.2s)，弹出+淡出动画
 // v4.2.0：搜打撤掉宝重构——掉具体物品(20种×6品质)、局外估值、单局最佳评分
@@ -35,7 +36,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '4.2.2',
+    version: '4.2.3',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '在新手村驱散骷髅怪，搜刮战利品带出村庄，追求单局带出价值更高。'
@@ -201,6 +202,9 @@ let doubleGoldUsed = false;
 let lootPopups = [];   // 掉宝飘字动画
 let cellFx = [];       // 格子临时形象层 [{r,c,type:'mine'|'item',q,value,name,born,until}]
 const FX_MINE_MS = 2600, FX_ITEM_MS = 2200;  // 雷/物品形象驻留时长（毫秒）
+// 形象层自适应：所有临时形象的最大外径 = 格子边长 × FX_MAX_RATIO，保证任何难度下都不溢出格子
+// 0.72 留 14% 边距/侧；弹入峰值 scale=1.1 时仍在格内
+const FX_MAX_RATIO = 0.72;
 let runItems = [];     // 本局战利品 [{id,name,q,value,keep}]（keep=失败结算时是否保住）
 let runValue = 0;      // 本局战利品总价值
 let toastMsg = null;
@@ -687,16 +691,19 @@ function drawCellFx(now, opts) {
     }
 }
 function drawMineFx(x, y, s, scale, now) {
+    // 自适应基准：外径（含光晕/骷髅/叉号）恒 ≤ s × FX_MAX_RATIO，任何难度都不溢出格子
+    const R = s * FX_MAX_RATIO / 2;   // 最大半径
     // 红色呼吸光晕：让"踩雷"位置一眼可见
     const pulse = 0.5 + 0.5 * Math.sin(now / 110);
     ctx.fillStyle = 'rgba(229,57,53,' + (0.18 + 0.22 * pulse) + ')';
-    ctx.beginPath(); ctx.arc(x, y, s * (0.52 + 0.10 * pulse), 0, 7); ctx.fill();
-    ctx.strokeStyle = '#e53935'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, s * 0.5, 0, 7); ctx.stroke();
-    drawSkull(x, y, s * 1.05 * scale);
+    ctx.beginPath(); ctx.arc(x, y, R * (0.82 + 0.18 * pulse), 0, 7); ctx.fill();
+    ctx.strokeStyle = '#e53935'; ctx.lineWidth = Math.max(1, s * 0.03);
+    ctx.beginPath(); ctx.arc(x, y, R * 0.8, 0, 7); ctx.stroke();
+    // 骷髅：drawSkull 的 size≈直径，控制在 R*1.45（弹入峰值也留在格内）
+    drawSkull(x, y, R * 1.45 * scale);
     // 叉号强调（危险信号）
-    const k = s * 0.42;
-    ctx.strokeStyle = '#ff5252'; ctx.lineWidth = Math.max(2, s * 0.08);
+    const k = R * 0.52;
+    ctx.strokeStyle = '#ff5252'; ctx.lineWidth = Math.max(1.5, s * 0.045);
     ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k);
     ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
 }
@@ -804,15 +811,16 @@ function drawItemIcon(id, cx, cy, u, col) {
 }
 function drawItemFx(x, y, s, scale, f) {
     const col = QUALITY[f.q].color;
+    const B = s * FX_MAX_RATIO;   // 徽章外径 = 格子 × 0.72，留出边距不溢出
     // 品质色徽章（深色底 + 品质描边）
-    ctx.fillStyle = 'rgba(10,12,24,0.86)'; rr(x - s * 0.46, y - s * 0.46, s * 0.92, s * 0.92, 5); ctx.fill();
-    ctx.strokeStyle = col; ctx.lineWidth = 2; rr(x - s * 0.46, y - s * 0.46, s * 0.92, s * 0.92, 5); ctx.stroke();
-    // 该物品专属造型（形状对应名字，品质越高越大）
-    drawItemIcon(f.id, x, y - s * 0.08, s * 0.30 * scale * (1 + f.q * 0.035), col);
+    ctx.fillStyle = 'rgba(10,12,24,0.86)'; rr(x - B / 2, y - B / 2, B, B, 5); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.03); rr(x - B / 2, y - B / 2, B, B, 5); ctx.stroke();
+    // 该物品专属造型（形状对应名字）：半尺寸基于徽章，品质微增；造型内含 u*1.12 圆底，故用 0.32*B 保守收口
+    drawItemIcon(f.id, x, y - B * 0.06, B * 0.32 * scale * (1 + f.q * 0.02), col);
     // 价格（品质色，与飘字呼应）
-    ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(8, Math.floor(s * 0.24)) + 'px sans-serif';
+    ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(7, Math.floor(B * 0.24)) + 'px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('¥' + f.value, x, y + s * 0.32);
+    ctx.fillText('¥' + f.value, x, y + B * 0.33);
 }
 function drawMenu() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
