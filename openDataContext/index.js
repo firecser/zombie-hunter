@@ -1,62 +1,60 @@
 /**
- * 微信小游戏 · 开放数据域（子域）
- * 职责：读取好友云存储成绩 → 渲染成一张图（sharedCanvas）交给主域绘制。
- * 隐私要求：好友数据只在本域内使用，不得外传、不得落库。
+ * 微信小游戏 · 开放数据域（子域）v5.2.0
+ * 职责：按【关卡/难度分组】读取好友单局最佳带出价值，渲染到 sharedCanvas 交主域绘制。
+ * 隐私：好友数据只在本域内使用，不外传、不落主域库。
  */
 const sharedCanvas = wx.getSharedCanvas();
 const sctx = sharedCanvas.getContext('2d');
 
-let lastRenderKey = '';
-let cache = { list: [], at: 0, error: null };
+let cache = { key: '', list: [], at: 0 };
+let curLevelKey = 'l1';
 
-function fmtPower(n) {
+function fmt(n) {
+    n = Number(n) || 0;
     if (n >= 10000) return (n / 10000).toFixed(1) + 'w';
     return String(n);
 }
 
-function parseBest(kv) {
+function parseVal(kv) {
     try {
-        const o = JSON.parse(kv.value || '{}');
-        return {
-            lv: Number(o.lv) || 0,
-            cleared: Number(o.cleared) || 0,
-            power: Number(o.power) || 0,
-            ts: Number(o.ts) || 0
-        };
-    } catch (e) {
-        return { lv: 0, cleared: 0, power: 0, ts: 0 };
-    }
+        const raw = kv && kv.value;
+        if (!raw) return 0;
+        const n = Number(raw);
+        if (Number.isFinite(n)) return n;
+        const o = JSON.parse(raw);
+        return Number(o.v || o.value || 0) || 0;
+    } catch (e) { return 0; }
 }
 
-function draw(width, height, data) {
+function drawEmpty(width, height, title, sub) {
     sharedCanvas.width = width;
     sharedCanvas.height = height;
+    sctx.clearRect(0, 0, width, height);
+    sctx.fillStyle = '#9fb0c4';
+    sctx.font = 'bold 15px sans-serif';
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+    sctx.fillText(title || '还没有好友上榜', width / 2, height / 2 - 12);
+    sctx.fillStyle = 'rgba(160,180,200,0.8)';
+    sctx.font = '12px sans-serif';
+    sctx.fillText(sub || '分享给好友，一起冲榜', width / 2, height / 2 + 14);
+}
 
+function drawRank(width, height, list) {
+    sharedCanvas.width = width;
+    sharedCanvas.height = height;
     sctx.clearRect(0, 0, width, height);
 
-    if (!data || !data.length) {
-        sctx.fillStyle = '#9fb0c4';
-        sctx.font = 'bold 15px sans-serif';
-        sctx.textAlign = 'center';
-        sctx.textBaseline = 'middle';
-        sctx.fillText('还没有好友上榜', width / 2, height / 2 - 12);
-        sctx.fillStyle = 'rgba(160,180,200,0.8)';
-        sctx.font = '12px sans-serif';
-        sctx.fillText('分享给好友，一起冲榜', width / 2, height / 2 + 14);
-        return;
-    }
+    if (!list || !list.length) { drawEmpty(width, height); return; }
 
-    const rowH = 46;
-    const gap = 4;
-    data.slice(0, 10).forEach((item, i) => {
+    const rowH = 42, gap = 5;
+    list.slice(0, 8).forEach((item, i) => {
         const y = i * (rowH + gap);
         if (y > height - rowH) return;
 
-        // 行底
         sctx.fillStyle = i < 3 ? 'rgba(255, 210, 74, 0.10)' : 'rgba(255,255,255,0.05)';
         sctx.beginPath();
-        const r = 9;
-        const w = width - 4;
+        const r = 9, w = width - 4;
         sctx.moveTo(2 + r, y);
         sctx.arcTo(2 + w, y, 2 + w, y + rowH, r);
         sctx.arcTo(2 + w, y + rowH, 2, y + rowH, r);
@@ -65,15 +63,13 @@ function draw(width, height, data) {
         sctx.closePath();
         sctx.fill();
 
-        // 名次
         sctx.textAlign = 'left';
         sctx.textBaseline = 'middle';
         sctx.fillStyle = i < 3 ? '#ffd23a' : '#7f93a8';
         sctx.font = 'bold 14px sans-serif';
-        sctx.fillText(String(i + 1), 14, y + rowH / 2);
+        sctx.fillText(String(i + 1), 12, y + rowH / 2);
 
-        // 头像（有则画，没有用圆底 + 首字）
-        const ax = 44, ay = y + rowH / 2, ar = 14;
+        const ax = 40, ay = y + rowH / 2, ar = 13;
         sctx.save();
         sctx.beginPath();
         sctx.arc(ax, ay, ar, 0, Math.PI * 2);
@@ -89,62 +85,50 @@ function draw(width, height, data) {
         }
         sctx.restore();
 
-        // 昵称
         sctx.fillStyle = '#e6f0fa';
         sctx.font = 'bold 13px sans-serif';
         const name = String(item.nickname || '好友').slice(0, 8);
-        sctx.fillText(name, 66, y + rowH / 2 - 6);
+        sctx.fillText(name, 60, y + rowH / 2);
 
-        // 进度
-        sctx.fillStyle = '#7f93a8';
-        sctx.font = '10px sans-serif';
-        sctx.fillText('第 ' + item.lv + ' 关 · 通关 ' + item.cleared, 66, y + rowH / 2 + 10);
-
-        // 战力
         sctx.textAlign = 'right';
         sctx.fillStyle = '#ffd23a';
-        sctx.font = 'bold 12px sans-serif';
-        sctx.fillText(fmtPower(item.power), width - 16, y + rowH / 2);
+        sctx.font = 'bold 13px sans-serif';
+        sctx.fillText('¥' + fmt(item.value), width - 14, y + rowH / 2);
     });
 }
 
-function fetchAndDraw(width, height) {
+function fetchAndDraw(width, height, levelKey) {
+    const key = levelKey || curLevelKey;
     wx.getFriendCloudStorage({
-        keyList: ['best'],
+        keyList: ['bestValue_' + key],
         success(res) {
             const list = (res.data || [])
                 .map(d => {
-                    const nick = d.nickname || (d.WXContext && d.WXContext.nickname) || '好友';
-                    const avatar = d.avatarUrl || (d.WXContext && d.WXContext.avatarUrl) || '';
-                    const kv = (d.KVDataList || [])[0];
-                    const b = kv ? parseBest(kv) : { lv: 0, cleared: 0, power: 0, ts: 0 };
-                    return { nickname: nick, avatarUrl: avatar, lv: b.lv, cleared: b.cleared, power: b.power, ts: b.ts };
+                    const kv = (d.KVDataList || []).find(x => x.key === 'bestValue_' + key);
+                    return {
+                        nickname: d.nickname || (d.WXContext && d.WXContext.nickname) || '好友',
+                        avatarUrl: d.avatarUrl || (d.WXContext && d.WXContext.avatarUrl) || '',
+                        value: parseVal(kv)
+                    };
                 })
-                .filter(x => x.power > 0 || x.cleared > 0)
-                .sort((a, b) => (b.power - a.power) || (b.cleared - a.cleared) || (b.ts - a.ts));
-
-            cache = { list, at: Date.now(), error: null };
-            draw(width, height, list);
+                .filter(x => x.value > 0)
+                .sort((a, b) => b.value - a.value);
+            cache = { key: width + 'x' + height + ':' + key, list, at: Date.now() };
+            drawRank(width, height, list);
         },
-        fail(err) {
-            cache = { list: [], at: Date.now(), error: err };
-            draw(width, height, []);
+        fail() {
+            cache = { key: width + 'x' + height + ':' + key, list: [], at: Date.now() };
+            drawEmpty(width, height);
         }
     });
 }
 
-wx.onMessage((msg) => {
-    if (!msg) return;
-    if (msg.type === 'render') {
-        const w = Math.max(1, Math.round(msg.width || 300));
-        const h = Math.max(1, Math.round(msg.height || 400));
-        const key = w + 'x' + h;
-        // 1.5s 内同一尺寸不重复拉取，避免频繁请求云存储
-        if (key === lastRenderKey && Date.now() - cache.at < 1500) {
-            draw(w, h, cache.list);
-            return;
-        }
-        lastRenderKey = key;
-        fetchAndDraw(w, h);
-    }
+wx.onMessage(msg => {
+    if (!msg || msg.type !== 'showRank') return;
+    const w = Math.max(1, Math.round(msg.width || 300));
+    const h = Math.max(1, Math.round(msg.height || 400));
+    if (msg.levelKey) curLevelKey = msg.levelKey;
+    const key = w + 'x' + h + ':' + curLevelKey;
+    if (key === cache.key && Date.now() - cache.at < 1500) { drawRank(w, h, cache.list); return; }
+    fetchAndDraw(w, h, curLevelKey);
 });

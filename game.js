@@ -1,4 +1,7 @@
-// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.1.0
+// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.2.0
+// v5.2.0：发行拍板落地——分享归因(src=share)、新档首杀保底橙色品质(代码档位名"传说"q4，红色"绝世"q5不保底)、分关卡好友榜
+//   分享进入可识别来源并上报；榜单按 CD().key 分组，避免高关卡玩家垄断；不做全服榜(需后端，与低预算冲突)
+//   流量主资格已达成，ROI/收入目标不设硬门槛；已备案暂不改名
 // v5.1.0：技能精简——底部只保留洞察符(持续标记一只骷髅直到击杀，不插旗不锁死)，删除透视镜/探测器/补力卡
 //   理由：行动力充裕使"省步/补步"技能失效；全场现形架空no-guess推理；其余技能无增量信息
 // v5.0.0：核心玩法反转——雷=骷髅怪(携带装备)，点中骷髅怪=击杀必掉装备；踩空=显示周围骷髅数+耗1行动力
@@ -37,7 +40,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.1.0',
+    version: '5.2.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -178,7 +181,8 @@ function freshPlayer() {
         dailyLast: 0,
         level: 1,                             // 关卡模式：当前进行到的关卡（解锁进度）
         maxLevel: 1,                          // 历史最高到达关卡
-        shareDate: '', shareCount: 0          // 每日分享奖励次数（限3）
+        shareDate: '', shareCount: 0,         // 每日分享奖励次数（限3）
+        firstLootDone: false                  // v5.2.0 新档首次击杀保底橙色品质（q4），仅一次
     };
 }
 let player = safeGet('player', null) || freshPlayer();
@@ -190,10 +194,14 @@ player.items.hintfrag = undefined; delete player.items.hintfrag;   // v4.0 旧�
 player.items.insfrag = undefined; delete player.items.insfrag;
 // v5.1.0 技能精简：只保留洞察符，清理透视镜/探测器/补力卡老档
 delete player.items.xray; delete player.items.sweeper; delete player.items.doublecard;
+// v5.2.0 老档迁移：已见过装备的档不再享受首杀保底，避免老玩家回头领一次高价值掉落
+if (typeof player.firstLootDone !== 'boolean') player.firstLootDone = Object.keys(player.codex || {}).length > 0;
 function savePlayer() { safeSet('player', player); }
 
 // ==================== 状态机 ====================
-let scene = 'menu'; // menu / game / result
+let scene = 'menu'; // menu / game / result / codex / rank
+let rankLevelKey = 'l1';  // v5.2.0 好友榜当前分组（CD().key，如 l1/l2/easy）
+let odContext = null;     // 开放数据域上下文（仅微信）
 let board = [];     // 二维数组 { mine, open, flag, adj, count }
 let curDiff = 0;
 let LVL = null;             // 关卡模式当前配置；null = 自由难度模式
@@ -241,6 +249,26 @@ function track(event, params) {
     } catch (e) {}
 }
 function reportBranch(slot, dim) { track('branch_' + slot, { dim }); }
+
+// v5.2.0 分享归因：从 wx 启动/前台参数读取 src=share，区分自然量与分享来源
+let launchQuery = {};
+let shareOpenTracked = false;
+try { if (IS_WX && wx.getLaunchOptionsSync) launchQuery = wx.getLaunchOptionsSync().query || {}; } catch (e) {}
+let launchSource = launchQuery.src === 'share' ? 'share' : 'natural';
+if (launchSource === 'share') shareOpenTracked = true;
+function noteShareOpen(q, phase) {
+    if (!q || q.src !== 'share' || shareOpenTracked) return;
+    shareOpenTracked = true;
+    launchSource = 'share';
+    track('share_open', { phase, lv: q.lv || '', v: Number(q.v) || 0 });
+}
+try { if (IS_WX && wx.onShow) wx.onShow(res => noteShareOpen(res && res.query, 'show')); } catch (e) {}
+try {
+    if (IS_WX && wx.onShareAppMessage) wx.onShareAppMessage(() => ({
+        title: '来新手村猎杀骷髅怪，比比谁带出的战利品更值钱',
+        query: 'src=share&from=menu'
+    }));
+} catch (e) {}
 
 function showAdToast(text) { adToast = { text, until: Date.now() + 1800 }; }
 
@@ -508,6 +536,12 @@ function endGame(win) {
         player.bestValue[bk] = finalVal; outcome.newBest = true;
     }
     savePlayer();
+    // v5.2.0 好友榜：按关卡/难度 key 上报单局最佳带出价值，供开放数据域分榜读取
+    try {
+        if (IS_WX && wx.setUserCloudStorage && finalVal > 0) {
+            wx.setUserCloudStorage({ kvList: [{ key: 'bestValue_' + bk, value: String(finalVal) }] });
+        }
+    } catch (e) {}
     track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
     if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) });
 }
@@ -516,10 +550,19 @@ const ITEM_NAME = { hint: '洞察符' };
 // ==================== 掉宝逻辑（击杀骷髅怪必掉装备）====================
 function rollLoot(r, c) {
     // 抽品质（白绿蓝紫橙红）；幸运值(dropBuff)使抽取向高品质偏移（每点偏移0.5档权重）
-    let roll = Math.random() * TOTAL_Q_WEIGHT - player.dropBuff * 0.5;
-    if (roll < 0) roll = 0;
-    let acc = 0, q = 0;
-    for (let i = 0; i < QUALITY.length; i++) { acc += QUALITY[i].weight; if (roll < acc) { q = i; break; } }
+    // v5.2.0 新档首次击杀保底橙色档（代码品质名"传说"q4，红色"绝世"q5不保底），只触发一次
+    let q = 0;
+    if (!player.firstLootDone) {
+        q = 4;
+        player.firstLootDone = true;
+        savePlayer();
+        track('first_loot_guarantee', { q, diff: curMode === 'level' ? 'l' + curLevel : curDiff });
+    } else {
+        let roll = Math.random() * TOTAL_Q_WEIGHT - player.dropBuff * 0.5;
+        if (roll < 0) roll = 0;
+        let acc = 0;
+        for (let i = 0; i < QUALITY.length; i++) { acc += QUALITY[i].weight; if (roll < acc) { q = i; break; } }
+    }
     // 从可掉该品质的物品中抽
     const pool = ITEMS.filter(x => x.qMax >= q);
     const item = pool[(Math.random() * pool.length) | 0];
@@ -552,6 +595,7 @@ function cellAt(x, y) {
 function handleTap(x, y, longPress) {
     if (scene === 'menu') { menuTap(x, y); return; }
     if (scene === 'result') { resultTap(x, y); return; }
+    if (scene === 'rank') { rankTap(x, y); return; }
     if (scene === 'game') {
         // 行动力耗尽面板：只响应面板按钮
         if (refillPending) {
@@ -606,6 +650,68 @@ function useItem(idx) {
     toastMsg = { text: '没有可标记的骷髅怪', until: Date.now() + 1400 };
 }
 
+// ==================== v5.2.0 分关卡好友榜 ====================
+function rankKeys() {
+    const max = Math.max(1, Number(player.maxLevel) || 1, curMode === 'level' ? Number(curLevel) || 1 : 1);
+    const arr = [];
+    for (let i = 1; i <= max; i++) arr.push('l' + i);
+    arr.push('easy', 'mid', 'hard');
+    return arr.filter((k, i) => arr.indexOf(k) === i);
+}
+function openRank(key) {
+    let k = key || (curMode === 'level' ? 'l' + curLevel : CD().key);
+    if (rankKeys().indexOf(k) < 0) k = 'l1';
+    rankLevelKey = k;
+    scene = 'rank';
+    track('rank_open', { key: rankLevelKey });
+    try {
+        if (IS_WX && wx.getOpenDataContext) {
+            odContext = wx.getOpenDataContext();
+            odContext.postMessage({ type: 'showRank', levelKey: rankLevelKey,
+                width: Math.max(200, screenWidth - 60), height: Math.max(220, screenHeight - 300) });
+        }
+    } catch (e) {}
+}
+function rankButtons() {
+    const bw = 110, bh = 46, gap = 10;
+    const sx = (screenWidth - (bw * 3 + gap * 2)) / 2, y = screenHeight - 72;
+    return [
+        { key: 'prev', label: '上一组', x: sx, y, w: bw, h: bh },
+        { key: 'back', label: '返回村庄', x: sx + bw + gap, y, w: bw, h: bh },
+        { key: 'next', label: '下一组', x: sx + (bw + gap) * 2, y, w: bw, h: bh }
+    ];
+}
+function rankTap(x, y) {
+    for (const b of rankButtons()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            if (b.key === 'back') { scene = 'menu'; return; }
+            const keys = rankKeys();
+            let i = keys.indexOf(rankLevelKey); if (i < 0) i = 0;
+            openRank(keys[(i + (b.key === 'next' ? 1 : keys.length - 1)) % keys.length]);
+            return;
+        }
+    }
+}
+function drawRank() {
+    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('好友榜 · 单局最佳带出', screenWidth / 2, 52);
+    ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
+    ctx.fillText('分组：' + rankLevelKey + '（同关同难度才可比）', screenWidth / 2, 86);
+    const x = 30, y = 116, w = screenWidth - 60, h = screenHeight - 300;
+    ctx.fillStyle = '#0f1526'; rr(x, y, w, h, 10); ctx.fill();
+    ctx.strokeStyle = '#2d2f44'; ctx.lineWidth = 2; rr(x, y, w, h, 10); ctx.stroke();
+    if (odContext && odContext.canvas) {
+        try { ctx.drawImage(odContext.canvas, x + 2, y + 2, w - 4, h - 4); }
+        catch (e) { ctx.fillStyle = '#6b7099'; ctx.font = '13px sans-serif'; ctx.fillText('好友榜加载中…', screenWidth / 2, y + h / 2); }
+    } else {
+        ctx.fillStyle = '#6b7099'; ctx.font = '13px sans-serif';
+        ctx.fillText('浏览器预览：好友榜仅在微信小游戏内显示', screenWidth / 2, y + h / 2);
+    }
+    rankButtons().forEach(b => drawButton(b, b.key === 'back'));
+}
+
 // ==================== 菜单/结算按钮布局 ====================
 function menuButtons() {
     const bw = 220, bh = 56, cx = screenWidth / 2;
@@ -632,11 +738,12 @@ function menuTap(x, y) {
             return;
         }
     }
-    // 底部：图鉴 / 每日宝箱
+    // 底部：图鉴 / 好友榜 / 每日宝箱（v5.2.0 新增分关卡好友榜）
     const by = screenHeight - 150;
     if (y >= by && y <= by + 44) {
-        if (x >= 20 && x <= 20 + 130) { scene = 'codex'; return; }
-        if (x >= screenWidth - 150 && x <= screenWidth - 20) { dailyChest(); return; }
+        if (x >= 14 && x <= 14 + 100) { scene = 'codex'; return; }
+        if (x >= screenWidth / 2 - 60 && x <= screenWidth / 2 + 60) { openRank(rankLevelKey); return; }
+        if (x >= screenWidth - 114 && x <= screenWidth - 14) { dailyChest(); return; }
     }
 }
 function dailyChest() {
@@ -880,10 +987,11 @@ function drawMenu() {
     ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻石 ' + player.gems, 20, 58);
     ctx.textAlign = 'right'; ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
     ctx.fillText('幸运+' + player.dropBuff + '%', screenWidth - 20, 34);
-    // 底部按钮
+    // 底部按钮（v5.2.0：中间新增好友榜）
     const by = screenHeight - 150;
-    drawButton({ x: 20, y: by, w: 130, h: 44, label: '图鉴' }, false);
-    drawButton({ x: screenWidth - 150, y: by, w: 130, h: 44, label: '每日宝箱' }, true);
+    drawButton({ x: 14, y: by, w: 100, h: 44, label: '图鉴' }, false);
+    drawButton({ x: screenWidth / 2 - 60, y: by, w: 120, h: 44, label: '好友榜' }, false);
+    drawButton({ x: screenWidth - 114, y: by, w: 100, h: 44, label: '宝箱' }, true);
     ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = '11px sans-serif';
     ctx.fillText('长按格子插旗 · 关卡+自由模式 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20);
 }
@@ -1072,10 +1180,13 @@ function shareLoot() {
         } else toastMsg = { text: '今日分享奖励已领完', until: Date.now() + 1800 };
     };
     if (IS_WX && wx.shareAppMessage) {
-        try { wx.shareAppMessage({ title: '我在新手村带出了 ¥' + player.coins + ' 战利品！来比比谁带得多' }); } catch (e) {}
+        const val = outcome ? (gameOverWin ? outcome.total : Math.round(outcome.kept)) : runValue;
+        const lv = curMode === 'level' ? ('l' + curLevel) : curDiff;
+        const query = 'src=share&from=result&lv=' + lv + '&v=' + val;
+        try { wx.shareAppMessage({ title: '我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ¥' + val + ' 战利品！来比比谁带得多', query }); } catch (e) {}
         onDone();
-        track('share', { slot: 'result' });
-    } else { showAdToast('[预览] 模拟分享成功'); onDone(); }
+        track('share', { slot: 'result', lv, v: val, query });
+    } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); }
 }
 function drawCodex() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
@@ -1131,6 +1242,7 @@ function render() {
     else if (scene === 'game') { drawGame(); if (refillPending) drawRefillPanel(); }
     else if (scene === 'result') drawResult();
     else if (scene === 'codex') drawCodex();
+    else if (scene === 'rank') drawRank();
     drawToast();
 }
 
@@ -1165,10 +1277,15 @@ if (IS_WX) {
         touchStart = null;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && scene === 'game') scene = 'menu'; });
+    window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (scene === 'game') scene = 'menu';
+        else if (scene === 'rank' || scene === 'codex') scene = 'menu';
+    });
 }
 if (typeof setInterval === 'function') setInterval(loop, 33);
 else if (IS_WX) (function wxLoop(){ loop(); setTimeout(wxLoop, 33); })();
 
 // ==================== 首次进入 ====================
-track('app_launch', { v: GAME_INFO.version });
+track('app_launch', { v: GAME_INFO.version, src: launchSource });
+if (launchSource === 'share') track('share_open', { phase: 'launch', lv: launchQuery.lv || '', v: Number(launchQuery.v) || 0 });
