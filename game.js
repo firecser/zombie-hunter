@@ -1,4 +1,6 @@
-// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.2.0
+// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.2.1
+// v5.2.1：补齐分享归因埋点 share_entry(src/lv/first_open)，保留 share_open 不断裂；first_open 由首次打开标记判定
+//   仅埋点字段补齐，核心玩法(棋盘/行动力/掉宝经济/结算保底/洞察符)零改动
 // v5.2.0：发行拍板落地——分享归因(src=share)、新档首杀保底橙色品质(代码档位名"传说"q4，红色"绝世"q5不保底)、分关卡好友榜
 //   分享进入可识别来源并上报；榜单按 CD().key 分组，避免高关卡玩家垄断；不做全服榜(需后端，与低预算冲突)
 //   流量主资格已达成，ROI/收入目标不设硬门槛；已备案暂不改名
@@ -40,7 +42,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.2.0',
+    version: '5.2.1',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -253,6 +255,9 @@ function reportBranch(slot, dim) { track('branch_' + slot, { dim }); }
 // v5.2.0 分享归因：从 wx 启动/前台参数读取 src=share，区分自然量与分享来源
 let launchQuery = {};
 let shareOpenTracked = false;
+// v5.2.1 首次打开标记：设备首次打开本游戏=1，否则=0（供 share_entry 归因"分享带来的新增"，不采集任何个人信息）
+let firstOpenFlag = safeGet('opened_once', false) ? 0 : 1;
+if (firstOpenFlag) safeSet('opened_once', true);
 try { if (IS_WX && wx.getLaunchOptionsSync) launchQuery = wx.getLaunchOptionsSync().query || {}; } catch (e) {}
 let launchSource = launchQuery.src === 'share' ? 'share' : 'natural';
 if (launchSource === 'share') shareOpenTracked = true;
@@ -261,6 +266,7 @@ function noteShareOpen(q, phase) {
     shareOpenTracked = true;
     launchSource = 'share';
     track('share_open', { phase, lv: q.lv || '', v: Number(q.v) || 0 });
+    track('share_entry', { src: 'share', lv: q.lv || '', first_open: firstOpenFlag }); // v5.2.1 发行方口径：来源/关卡/是否首次打开
 }
 try { if (IS_WX && wx.onShow) wx.onShow(res => noteShareOpen(res && res.query, 'show')); } catch (e) {}
 try {
@@ -1288,4 +1294,7 @@ else if (IS_WX) (function wxLoop(){ loop(); setTimeout(wxLoop, 33); })();
 
 // ==================== 首次进入 ====================
 track('app_launch', { v: GAME_INFO.version, src: launchSource });
-if (launchSource === 'share') track('share_open', { phase: 'launch', lv: launchQuery.lv || '', v: Number(launchQuery.v) || 0 });
+if (launchSource === 'share') {
+    track('share_open', { phase: 'launch', lv: launchQuery.lv || '', v: Number(launchQuery.v) || 0 });
+    track('share_entry', { src: 'share', lv: launchQuery.lv || '', first_open: firstOpenFlag }); // v5.2.1
+}
