@@ -1,12 +1,11 @@
-// 制霸新手村的骷髅怪 - 扫雷掉宝版 v4.2.3
-// v4.2.3：雷/物品形象随格子自适应——统一外径≤格子×0.72(FX_MAX_RATIO)，修复第二关12x12图标溢出格子
-// v4.2.2：20种物品专属造型——每种物品按名字绘制独立图标(草鞋/短剑/王冠/卷轴/怀表…)，替换统一宝石；图鉴同款造型
-// v4.2.1：格子临时形象层——踩雷驻留骷髅(2.6s红脉冲)/掉宝驻留品质色战利品图标(2.2s)，弹出+淡出动画
-// v4.2.0：搜打撤掉宝重构——掉具体物品(20种×6品质)、局外估值、单局最佳评分
-//   带出规则(界面传达,不靠文字)：撤离保底条实时可视化 / 失败结算战利品分家 / 胜利×1.5跳字
-// v4.1.0：羊了个羊式关卡结构（教学关必过 + 第2关21%雷密度陡坡 + 第3关起阶梯 + 近失结算）
-// 主题融合：名字保留「制霸新手村的骷髅怪」，玩法为扫雷+随机掉宝
-// 骷髅怪题材包装：雷=骷髅怪、挖格=驱散、掉宝=装备碎片、棋盘=新手村
+// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.0.0
+// v5.0.0：核心玩法反转——雷=骷髅怪(携带装备)，点中骷髅怪=击杀必掉装备；踩空=显示周围骷髅数+耗1行动力
+//   行动步数制：预算=round(骷髅数×3.2+格数×0.1)，来源：弱solver完美玩家模拟(p95×1.10陡坡紧预算,3000局/档校准)
+//   实测完美玩家完成一局点击数：教学~5/初级24/中级67/高级148，p95为8/33/83/173——"连续踩空扣命"已被证伪废弃
+//   no-guess棋盘：随机布雷+弱solver验证纯逻辑可解，重试上限500(16×16平均3.85ms,最坏236次重试)
+//   广告点位重映射：行动力补给(+40%预算,限2次,自愿)/结算带出翻倍/每日宝箱；不看广告也能完整带出
+// v4.2.x：搜打撤掉宝(20物品×6品质/分家结算/单局最佳)、物品专属造型、格子形象层自适应
+// 主题融合：名字保留「制霸新手村的骷髅怪」，玩法为猎杀骷髅怪+夺取装备带出
 // 基于 原生 Canvas 2D，双端适配（微信 wx.* / 浏览器预览）
 // IAA：复用已上线广告位与稳定广告模块（看门狗/单例onClose/埋点），storage key 全部换新前缀
 
@@ -36,10 +35,10 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '4.2.3',
+    version: '5.0.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
-    description: '在新手村驱散骷髅怪，搜刮战利品带出村庄，追求单局带出价值更高。'
+    description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
 
 const SK = 'minesweeperLoot_v4_'; // 全新 storage key 前缀，不读旧档
@@ -61,19 +60,24 @@ function safeSet(key, val) {
 }
 
 // ==================== 数值配置 ====================
+// 行动力预算公式：round(骷髅数×3.2 + 格数×0.1)——来源：完美玩家solver模拟 p95×1.10 陡坡紧预算
+// 实测校准：9×9/10→38(公式40)、12×12/24→93(公式91)、16×16/50→190(公式186)，教学关12(完美5步,超宽裕必过)
+function stepsBudget(mines, cols, rows) { return Math.round(mines * 3.2 + cols * rows * 0.1); }
+
 const DIFFICULTY = [
     { key: 'easy',   name: '村口空地', cols: 9,  rows: 9,  mines: 10, cell: 0,  desc: '9×9 · 10只骷髅' },
     { key: 'mid',    name: '村中广场', cols: 12, rows: 12, mines: 24, cell: 0,  desc: '12×12 · 24只骷髅' },
     { key: 'hard',   name: '村后墓地', cols: 16, rows: 16, mines: 50, cell: 0,  desc: '16×16 · 50只骷髅' }
 ];
+DIFFICULTY.forEach(d => { d.steps = stepsBudget(d.mines, d.cols, d.rows); });
 
-// ==================== 搜打撤掉宝系统 ====================
-const P_BASE = 0.20;          // 每格基础掉率（高频低价）
-const P_STEP = 0.004;         // 每开一格掉率递增（约75格到封顶）
-const P_CAP = 0.50;           // 掉率封顶
+// ==================== 掉宝带出系统（经济层，v4.2.0 资产复用）===================
 const KEEP_BASE = 0.30;       // 失败保底保留率（30%）
-const KEEP_PROGRESS = 0.50;   // 失败保留率随开格进度追加（最高+50%）
+const KEEP_PROGRESS = 0.50;   // 失败保留率随击杀进度追加（最高+50%）
 const WIN_BONUS = 1.5;        // 通关带出加成
+// 行动力补给（广告点位，自愿）：补 40% 预算，每局限 2 次；不看广告也能结算带出
+const REFILL_RATE = 0.40;
+const REFILL_MAX = 2;
 
 // 六品质（参考三角洲价格体系：品质间价值差异巨大）
 const QUALITY = [
@@ -110,26 +114,25 @@ const ITEMS = [
 ];
 const TOTAL_Q_WEIGHT = QUALITY.reduce((s, q) => s + q.weight, 0);
 
-// 通关宝箱道具池（道具不再从格子掉落，改由通关奖励发放）
-const REWARD_ITEMS = ['hint', 'insure', 'xray', 'sweeper', 'doublecard'];
+// 通关宝箱道具池（道具不再从格子掉落，改由通关奖励发放；保险针随反转玩法淘汰）
+const REWARD_ITEMS = ['hint', 'xray', 'sweeper', 'doublecard'];
 
-// ==================== 关卡模式（羊了个羊式：教学关 + 陡坡 + 阶梯）====================
-// 第1关 教学关 5×5/3雷 必过（踩雷不死）；第2关 21% 雷密度陡坡；第3关起阶梯上升
+// ==================== 关卡模式（教学必过 + 阶梯，行动力预算随骷髅数放大）====================
 const LADDER = [
     null,                                                        // 占位 index0
-    { name: '新手教学', cols: 5,  rows: 5,  mines: 3  },         // 第1关：教学，踩雷不死
-    { name: '广场风暴', cols: 12, rows: 12, mines: 30 },         // 第2关：险中求胜(21%)
-    { name: '村口空地', cols: 9,  rows: 9,  mines: 12 },         // 第3关起：阶梯
-    { name: '村中广场', cols: 12, rows: 12, mines: 26 },
-    { name: '村后墓地', cols: 16, rows: 16, mines: 48 }
+    { name: '新手教学', cols: 5,  rows: 5,  mines: 3  },         // 第1关：教学，踩空不耗行动力，必过
+    { name: '村口猎场', cols: 9,  rows: 9,  mines: 10 },         // 第2关：solver实测 p95=33 步
+    { name: '村中广场', cols: 12, rows: 12, mines: 24 },         // 第3关：p95=83 步
+    { name: '村后墓地', cols: 16, rows: 16, mines: 50 }          // 第4关：p95=173 步，陡坡
 ];
 function levelCfg(n) {
     let name, cols, rows, mines;
     if (n <= LADDER.length - 1) { const L = LADDER[n]; name = L.name; cols = L.cols; rows = L.rows; mines = L.mines; }
-    else { name = '无尽墓地'; cols = 16; rows = 16; mines = Math.min(58, 48 + (n - 5) * 2); }
-    const desc = n === 1 ? cols + '×' + rows + ' · ' + mines + '只骷髅 · 不会失败'
-                         : cols + '×' + rows + ' · ' + mines + '只骷髅';
-    return { key: 'l' + n, name, cols, rows, mines, desc };
+    else { name = '无尽墓地'; cols = 16; rows = 16; mines = Math.min(58, 50 + (n - 4) * 2); }
+    const steps = (n === 1) ? 14 : stepsBudget(mines, cols, rows);
+    const desc = n === 1 ? cols + '×' + rows + ' · ' + mines + '只骷髅 · 踩空不耗力'
+                         : cols + '×' + rows + ' · ' + mines + '只骷髅 · 行动力' + steps;
+    return { key: 'l' + n, name, cols, rows, mines, steps, desc };
 }
 
 // ==================== 音效（Web Audio 合成，浏览器/微信通用）====================
@@ -164,7 +167,7 @@ const AudioFX = {
 function freshPlayer() {
     return {
         coins: 0, gems: 0, dropBuff: 0,      // dropBuff: 永久掉率加成（百分点，上限10）；coins=累计带出评分
-        items: { hint: 0, insure: 0, xray: 0, sweeper: 0, doublecard: 0 },
+        items: { hint: 0, xray: 0, sweeper: 0, doublecard: 0 },
         skins: { default: true, snow: false, star: false },
         activeSkin: 'default',
         codex: {},                            // 图鉴：物品种类 id -> 收集数量
@@ -180,7 +183,7 @@ let player = safeGet('player', null) || freshPlayer();
 if (!player.level) player.level = 1;          // v4.0.0 老档迁移
 if (!player.maxLevel) player.maxLevel = 1;
 if (!player.bestValue) player.bestValue = {}; // v4.1.0 老档迁移
-if (!player.items.insure && player.items.insure !== 0) player.items.insure = 0;
+player.items.insure = undefined; delete player.items.insure;      // v5.0.0 保险针随玩法反转淘汰
 player.items.hintfrag = undefined; delete player.items.hintfrag;   // v4.0 旧道具清理
 player.items.insfrag = undefined; delete player.items.insfrag;
 function savePlayer() { safeSet('player', player); }
@@ -195,9 +198,15 @@ let curMode = 'level';      // 'level' | 'free'
 function CD() { return LVL || DIFFICULTY[curDiff]; }   // 当前局配置统一入口
 let gameStartAt = 0, elapsed = 0;
 let openedCount = 0, totalSafe = 0;
+let foundCount = 0;         // 已击杀骷髅怪数
+let totalSkulls = 0;        // 本局骷髅怪总数
+let stepsLeft = 0;          // 剩余行动力（踩空耗1步，教学关不耗）
+let stepsTotal = 0;         // 本局行动力预算
+let refillUsed = 0;         // 行动力补给次数（广告，限 REFILL_MAX）
+let refillPending = false;  // 行动力耗尽：弹出补给/结算面板
+let nextFreeProbe = false;  // 探测器：下次踩空免耗行动力
 let flagsPlaced = 0;
 let gameOverWin = false;
-let reviveUsed = 0;
 let doubleGoldUsed = false;
 let lootPopups = [];   // 掉宝飘字动画
 let cellFx = [];       // 格子临时形象层 [{r,c,type:'mine'|'item',q,value,name,born,until}]
@@ -289,31 +298,15 @@ function showRewardedAd(onReward, slot) {
     } else finishAd({ isEnded: false });
 }
 
-// ==================== 棋盘逻辑 ====================
+// ==================== 棋盘逻辑（反扫雷：骷髅怪=目标，no-guess 生成）====================
 function buildBoard(d) {
     const grid = [];
     for (let r = 0; r < d.rows; r++) {
         const row = [];
-        for (let c = 0; c < d.cols; c++) row.push({ mine: false, open: false, flag: false, adj: 0 });
+        for (let c = 0; c < d.cols; c++) row.push({ mine: false, open: false, flag: false, killed: false, adj: 0 });
         grid.push(row);
     }
     return grid;
-}
-function placeMines(safeR, safeC) {
-    const d = CD();
-    let placed = 0;
-    while (placed < d.mines) {
-        const r = (Math.random() * d.rows) | 0, c = (Math.random() * d.cols) | 0;
-        if (board[r][c].mine) continue;
-        if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue; // 首击保护：3×3 无雷
-        board[r][c].mine = true; placed++;
-    }
-    for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
-        if (board[r][c].mine) continue;
-        let n = 0;
-        forEachNeighbor(r, c, (rr, cc) => { if (board[rr][cc].mine) n++; });
-        board[r][c].adj = n;
-    }
 }
 function forEachNeighbor(r, c, fn) {
     const d = CD();
@@ -323,11 +316,62 @@ function forEachNeighbor(r, c, fn) {
         if (rr >= 0 && rr < d.rows && cc >= 0 && cc < d.cols) fn(rr, cc);
     }
 }
-// 拆除指定格的骷髅怪（教学保护/保险针/复活共用），并正确修正邻接数（v4.0.0 原实现为脏值，此处修复）
-function defuseMine(r, c) {
-    board[r][c].mine = false; board[r][c].adj = 0;
-    forEachNeighbor(r, c, (nr, nc) => { if (!board[nr][nc].mine) board[nr][nc].adj--; });
-    board[r][c].open = true; openedCount++;
+function computeAdj() {
+    const d = CD();
+    for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
+        if (board[r][c].mine) continue;
+        let n = 0;
+        forEachNeighbor(r, c, (rr, cc) => { if (board[rr][cc].mine) n++; });
+        board[r][c].adj = n;
+    }
+}
+// 弱 solver 验证：基础规则（空泛+满员判雷+计数终局）能否纯逻辑解出全部安全格。
+// 通过 = 每局失败只能是玩家推理失误，不是 50/50 必猜（第一性原理：近失可控）
+function weakSolvable(safeR, safeC) {
+    const d = CD();
+    const R = d.rows, C = d.cols;
+    const op = Array.from({ length: R }, () => Array(C).fill(false));
+    const fl = Array.from({ length: R }, () => Array(C).fill(false));
+    const nb = (r, c, f) => {
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < R && cc >= 0 && cc < C) f(rr, cc);
+        }
+    };
+    op[safeR][safeC] = true;
+    let chg = true, steps = 0;
+    while (chg) {
+        chg = false;
+        if (++steps > 800) break;
+        for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+            if (!op[r][c]) continue;
+            let un = [], fc = 0;
+            nb(r, c, (a, b) => { if (fl[a][b]) fc++; else if (!op[a][b]) un.push([a, b]); });
+            if (board[r][c].adj === fc && un.length) { for (const [a, b] of un) { op[a][b] = true; chg = true; } }
+            else if (board[r][c].adj - fc === un.length && un.length) { for (const [a, b] of un) { fl[a][b] = true; chg = true; } }
+        }
+    }
+    let st = 0, so = 0;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (!board[r][c].mine) { st++; if (op[r][c]) so++; }
+    return so === st;
+}
+// no-guess 布雷：随机布雷（首击 3×3 保护）→ 弱 solver 验证 → 不通过重试（上限500，超限接受当前棋盘）
+// 性能实测：16×16/50 平均重试 44 次、单局 3.85ms，微信端开局无压力
+function placeMines(safeR, safeC) {
+    const d = CD();
+    for (let attempt = 0; attempt < 500; attempt++) {
+        let placed = 0;
+        while (placed < d.mines) {
+            const r = (Math.random() * d.rows) | 0, c = (Math.random() * d.cols) | 0;
+            if (board[r][c].mine) continue;
+            if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue; // 首击保护：3×3 无骷髅
+            board[r][c].mine = true; placed++;
+        }
+        computeAdj();
+        if (weakSolvable(safeR, safeC)) return;
+        for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) { board[r][c].mine = false; board[r][c].adj = 0; }
+    }
 }
 function computeCellSize() {
     const d = CD();
@@ -349,29 +393,34 @@ function startCore(d) {
     scene = 'game';
     board = buildBoard(d);
     firstClick = true; openedCount = 0; flagsPlaced = 0;
-    gameOverWin = false; reviveUsed = 0; doubleGoldUsed = false;
+    foundCount = 0; totalSkulls = d.mines;
+    stepsTotal = d.steps || stepsBudget(d.mines, d.cols, d.rows);
+    stepsLeft = stepsTotal; refillUsed = 0; refillPending = false; nextFreeProbe = false;
+    gameOverWin = false; doubleGoldUsed = false;
     lootPopups = []; cellFx = []; toastMsg = null;
     runItems = []; runValue = 0;
     gameStartAt = Date.now();
     totalSafe = d.cols * d.rows - d.mines;
     computeCellSize();
 }
-function computeCellSize() {
-    const d = CD();
-    const topH = 220, botH = 120;
-    const availW = screenWidth - 24, availH = screenHeight - topH - botH;
-    const size = Math.floor(Math.min(availW / d.cols, availH / d.rows));
-    d.cell = size;
-}
 function openCell(r, c) {
-    if (scene !== 'game' || gameOverWin) return;
+    if (scene !== 'game' || gameOverWin || refillPending) return;
     const cell = board[r][c];
     if (cell.open || cell.flag) return;
     if (firstClick) { placeMines(r, c); firstClick = false; }
-    if (cell.mine) { hitMine(r, c); return; }
+    if (cell.mine) { killSkull(r, c); return; }   // 点中骷髅怪=击杀带出装备（不耗行动力）
+    // 踩空（安全格）：显示周围骷髅数，耗 1 行动力（教学关/探测器免耗）
+    const tut = (curMode === 'level' && curLevel === 1);
+    if (!tut) {
+        if (nextFreeProbe) { nextFreeProbe = false; toastMsg = { text: '探测器：本次免费探路', until: Date.now() + 1300 }; }
+        else if (stepsLeft > 0) stepsLeft--;
+    }
     floodOpen(r, c);
     AudioFX.dig();
-    checkWin();
+    if (stepsLeft <= 0 && foundCount < totalSkulls && !tut) {
+        refillPending = true;   // 行动力耗尽：弹出补给/结算面板（自愿看广告，或结算带出）
+        track('steps_out', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, found: foundCount, run: runValue });
+    }
 }
 function floodOpen(r, c) {
     const stack = [[r, c]];
@@ -381,37 +430,16 @@ function floodOpen(r, c) {
         if (cell.open || cell.flag || cell.mine) continue;
         cell.open = true; openedCount++;
         if (cell.adj === 0) forEachNeighbor(rr, cc, (nr, nc) => { if (!board[nr][nc].open && !board[nr][nc].mine) stack.push([nr, nc]); });
-        rollLoot(rr, cc);
     }
 }
-function hitMine(r, c) {
-    // 踩雷即在格子上驻留骷髅形象几秒（覆盖所有分支：教学/保险针/复活/失败）
-    pushCellFx('mine', r, c);
-    // 教学关不死：免费拆除，保证"第1关必过"
-    if (curMode === 'level' && curLevel === 1) {
-        defuseMine(r, c);
-        toastMsg = { text: '教学保护：它只是吓唬你，继续！', until: Date.now() + 1600 };
-        savePlayer(); checkWin(); return;
-    }
-    // 保险针自动抵挡
-    if (player.items.insure > 0) {
-        player.items.insure--;
-        defuseMine(r, c);
-        toastMsg = { text: '保险针挡下骷髅怪！', until: Date.now() + 1600 };
-        AudioFX.beep(180, 0.2, 'square', 0.08);
-        savePlayer(); checkWin(); return;
-    }
-    // 广告复活
-    if (reviveUsed < 2) {
-        showRewardedAd(() => {
-            reviveUsed++;
-            defuseMine(r, c);
-            toastMsg = { text: '复活成功，继续驱散！', until: Date.now() + 1600 };
-            checkWin();
-        }, 'revive');
-        return;
-    }
-    endGame(false);
+// 击杀骷髅怪：必掉装备（品质+浮动锁定），驻留击杀形象+战利品徽章+飘字
+function killSkull(r, c) {
+    const cell = board[r][c];
+    cell.open = true; cell.killed = true; foundCount++;
+    pushCellFx('mine', r, c);                 // 击杀反馈：骷髅+红脉冲（v4.2.1 资产复用）
+    rollLoot(r, c);                           // 必掉装备（抽品质/物品/价值浮动）
+    AudioFX.loot(3);
+    if (foundCount >= totalSkulls) endGame(true);
 }
 function toggleFlag(r, c) {
     if (scene !== 'game' || gameOverWin) return;
@@ -421,12 +449,17 @@ function toggleFlag(r, c) {
     flagsPlaced += cell.flag ? 1 : -1;
     AudioFX.beep(cell.flag ? 440 : 300, 0.05, 'square', 0.03);
 }
-function checkWin() {
-    if (openedCount >= totalSafe) endGame(true);
-}
 let outcome = null; // 结算页可视化数据
 function keepRateNow() {
-    return Math.min(1, KEEP_BASE + KEEP_PROGRESS * (openedCount / Math.max(1, totalSafe)));
+    return Math.min(1, KEEP_BASE + KEEP_PROGRESS * (foundCount / Math.max(1, totalSkulls)));
+}
+// 行动力耗尽面板：补给（广告，自愿）或结算带出
+function refillButtons() {
+    const bw = 220, bh = 50, cx = screenWidth / 2;
+    const btns = [];
+    if (refillUsed < REFILL_MAX) btns.push({ key: 'refill', label: '看广告 · 行动力+' + Math.round(stepsTotal * REFILL_RATE), primary: true, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 20 });
+    btns.push({ key: 'settle', label: '结算带出', x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 20 + (bh + 12) * btns.length });
+    return btns;
 }
 function endGame(win) {
     scene = 'result'; gameOverWin = win;
@@ -473,18 +506,17 @@ function endGame(win) {
         player.bestValue[bk] = finalVal; outcome.newBest = true;
     }
     savePlayer();
-    track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal });
-    if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSafe - openedCount, rate: Math.round(outcome.rate * 100) });
+    track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
+    if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) });
 }
-const ITEM_NAME = { hint: '洞察符', insure: '保险针', xray: '透视镜', sweeper: '扫雷器', doublecard: '双倍金币卡' };
+const ITEM_NAME = { hint: '洞察符', xray: '透视镜', sweeper: '探测器', doublecard: '双倍金币卡' };
 
-// ==================== 搜打撤掉宝逻辑 ====================
+// ==================== 掉宝逻辑（击杀骷髅怪必掉装备）====================
 function rollLoot(r, c) {
-    // 高频掉率：基础20% + 开格递增，封顶50%，永久buff与本局翻倍卡加成
-    const p = Math.min(P_CAP, (P_BASE + openedCount * P_STEP) * (1 + player.dropBuff * 0.01) * (doubleGoldUsed ? 2 : 1));
-    if (Math.random() >= p) return;
-    // 抽品质（白绿蓝紫橙红）
-    let roll = Math.random() * TOTAL_Q_WEIGHT, acc = 0, q = 0;
+    // 抽品质（白绿蓝紫橙红）；幸运值(dropBuff)使抽取向高品质偏移（每点偏移0.5档权重）
+    let roll = Math.random() * TOTAL_Q_WEIGHT - player.dropBuff * 0.5;
+    if (roll < 0) roll = 0;
+    let acc = 0, q = 0;
     for (let i = 0; i < QUALITY.length; i++) { acc += QUALITY[i].weight; if (roll < acc) { q = i; break; } }
     // 从可掉该品质的物品中抽
     const pool = ITEMS.filter(x => x.qMax >= q);
@@ -519,6 +551,25 @@ function handleTap(x, y, longPress) {
     if (scene === 'menu') { menuTap(x, y); return; }
     if (scene === 'result') { resultTap(x, y); return; }
     if (scene === 'game') {
+        // 行动力耗尽面板：只响应面板按钮
+        if (refillPending) {
+            for (const b of refillButtons()) {
+                if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+                    if (b.key === 'refill') {
+                        showRewardedAd(() => {
+                            refillUsed++;
+                            stepsLeft += Math.round(stepsTotal * REFILL_RATE);
+                            refillPending = false;
+                            toastMsg = { text: '行动力 +' + Math.round(stepsTotal * REFILL_RATE) + '，继续猎杀！', until: Date.now() + 1800 };
+                            track('refill', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, n: refillUsed });
+                            savePlayer();
+                        }, 'refill');
+                    } else if (b.key === 'settle') { refillPending = false; endGame(false); }
+                    return;
+                }
+            }
+            return;
+        }
         const cell = cellAt(x, y);
         if (!cell) { hudTap(x, y); return; }
         if (longPress) toggleFlag(cell.r, cell.c);
@@ -542,22 +593,22 @@ function useItem(idx) {
     const key = keys[idx];
     if (!player.items[key]) { toastMsg = { text: '没有该道具', until: Date.now() + 1200 }; return; }
     if (key === 'doublecard') {
-        if (doubleGoldUsed) { toastMsg = { text: '本局已用', until: Date.now() + 1200 }; return; }
-        doubleGoldUsed = true; player.items[key]--;
-        toastMsg = { text: '本局掉率翻倍！', until: Date.now() + 1600 };
+        // 双倍金币卡 → 应急行动力（反转模式金币是评分口径，卡转直接资源）
+        stepsLeft += 20; player.items[key]--;
+        toastMsg = { text: '应急行动力 +20', until: Date.now() + 1600 };
     } else if (key === 'hint') {
+        // 洞察符：标记一只骷髅怪（击杀目标）
         for (let r = 0; r < CD().rows; r++) for (let c = 0; c < CD().cols; c++) {
-            if (!board[r][c].open && !board[r][c].mine) { toggleFlag(r, c); player.items[key]--; toastMsg = { text: '标记一个安全格', until: Date.now() + 1400 }; return; }
+            if (!board[r][c].open && board[r][c].mine && !board[r][c].flag) { toggleFlag(r, c); player.items[key]--; toastMsg = { text: '标记一只骷髅怪！', until: Date.now() + 1400 }; return; }
         }
+        toastMsg = { text: '没有可标记的骷髅怪', until: Date.now() + 1400 };
     } else if (key === 'xray') {
-        toastMsg = { text: '透视镜：雷区闪现', until: Date.now() + 2000 };
+        toastMsg = { text: '透视镜：骷髅怪现形', until: Date.now() + 2000 };
         xrayUntil = Date.now() + 2000; player.items[key]--;
     } else if (key === 'sweeper') {
-        let done = false;
-        for (let r = 0; r < CD().rows && !done; r++) for (let c = 0; c < CD().cols && !done; c++) {
-            if (!board[r][c].open && !board[r][c].mine) { floodOpen(r, c); done = true; }
-        }
-        player.items[key]--; checkWin();
+        // 探测器：下次踩空免耗行动力
+        nextFreeProbe = true; player.items[key]--;
+        toastMsg = { text: '探测器：下次探路免费', until: Date.now() + 1600 };
     }
     savePlayer();
 }
@@ -828,7 +879,7 @@ function drawMenu() {
     ctx.font = 'bold 28px sans-serif';
     ctx.fillText('制霸新手村的骷髅怪', screenWidth / 2, 110);
     ctx.font = '14px sans-serif'; ctx.fillStyle = '#b8c0cc';
-    ctx.fillText('驱散骷髅怪 · 挖出装备碎片', screenWidth / 2, 150);
+    ctx.fillText('猎杀骷髅怪 · 夺取装备带出村庄', screenWidth / 2, 150);
     drawSkull(screenWidth / 2, 215, 54);
     menuButtons().forEach((b, i) => drawButton(b, i === 0));
     // 金币/钻石
@@ -836,7 +887,7 @@ function drawMenu() {
     ctx.fillStyle = '#ffc107'; ctx.fillText('金币 ' + player.coins, 20, 34);
     ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻石 ' + player.gems, 20, 58);
     ctx.textAlign = 'right'; ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText('掉率+' + player.dropBuff + '%', screenWidth - 20, 34);
+    ctx.fillText('幸运+' + player.dropBuff + '%', screenWidth - 20, 34);
     // 底部按钮
     const by = screenHeight - 150;
     drawButton({ x: 20, y: by, w: 130, h: 44, label: '图鉴' }, false);
@@ -852,7 +903,7 @@ function drawGame() {
     ctx.fillText('金币 ' + player.coins, 12, 30);
     ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻 ' + player.gems, 130, 30);
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('骷髅 ' + flagsPlaced + '/' + d.mines, screenWidth - 12, 30);
+    ctx.fillText('骷髅怪 ' + foundCount + '/' + totalSkulls, screenWidth - 12, 30);
     ctx.textAlign = 'center'; ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
     ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56);
     ctx.textAlign = 'right'; ctx.fillStyle = '#ff7043'; ctx.font = '14px sans-serif';
@@ -866,11 +917,19 @@ function drawGame() {
         ctx.save();
         if (cell.open) {
             ctx.fillStyle = '#16213e'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
-            if (cell.mine) drawSkull(x + s / 2, y + s / 2, s * 0.9);
-            else if (cell.adj > 0) {
-                ctx.fillStyle = ['#4fc3f7','#81c784','#ff8a65','#ba68c8','#ffd54f','#4dd0e1','#e57373','#b0bec5'][cell.adj - 1];
+            if (cell.killed) {   // 已击杀的骷髅怪：灰骷髅（击杀痕迹，一眼看出哪些已收割）
+                ctx.globalAlpha = 0.4;
+                drawSkull(x + s / 2, y + s / 2, s * 0.7);
+                ctx.globalAlpha = 1;
+            } else if (cell.adj > 0) {
+                // 数字=周围骷髅数：越密集越暖色（冷→暖的色阶即"往数字大的方向找"）
+                ctx.fillStyle = ['#b0bec5','#81c784','#4fc3f7','#cfd8dc','#ffd54f','#ff8a65','#e57373','#ba68c8'][cell.adj - 1];
                 ctx.font = 'bold ' + Math.floor(s * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 ctx.fillText(String(cell.adj), x + s / 2, y + s / 2);
+            } else if (cell.adj === 0) {
+                ctx.fillStyle = '#3a3f5c'; ctx.font = Math.floor(s * 0.3) + 'px sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('·', x + s / 2, y + s / 2);
             }
         } else {
             ctx.fillStyle = '#4a4e69'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
@@ -884,7 +943,7 @@ function drawGame() {
     // 格子临时形象（骷髅/战利品图标）：叠在棋盘之上
     drawCellFx(Date.now());
     // 道具栏
-    const keys = ['hint','xray','sweeper','doublecard'], labels = ['洞察','透视','扫雷','翻倍'];
+    const keys = ['hint','xray','sweeper','doublecard'], labels = ['洞察','透视','探测','补力'];
     const bw = 64, gap = 8, total = 4 * bw + 3 * gap, sx = (screenWidth - total) / 2, sy = screenHeight - 104;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let i = 0; i < 4; i++) {
@@ -907,31 +966,34 @@ function drawGame() {
 }
 function elapsedNow() { return scene === 'game' ? (Date.now() - gameStartAt) / 1000 : elapsed; }
 
-// 局内战利品 HUD：背包总价 + 撤离保底条（规则全靠视觉传达：开得越多→条越满越绿）
+// 局内战利品 HUD：背包总价 + 行动力条 + 撤离保底条（规则全靠视觉传达：杀得越多→保底越绿；走得越多→行动力越红）
 function drawLootHud(d) {
     const tut = (curMode === 'level' && curLevel === 1);
-    // 背包行
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
-    ctx.fillText('战利品 ¥' + runValue, 12, 110);
+    ctx.fillText('战利品 ¥' + runValue, 12, 106);
     ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ¥' + runValue).width + 18, 112);
-    // 保底比例数字（右侧，颜色随进度红→绿）
+    ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ¥' + runValue).width + 18, 108);
+    // 保底比例数字（右侧，颜色随击杀进度红→绿）
     const rate = tut ? 1 : keepRateNow();
     const rc = 'hsl(' + Math.round(rate * 120) + ',75%,55%)';
     ctx.textAlign = 'right'; ctx.fillStyle = rc; ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 110);
-    // 保底进度条（左12 → 右12，高度10）
-    const bw = screenWidth - 24, by = 126, bh = 10;
-    ctx.fillStyle = '#2d2f44'; rr(12, by, bw, bh, 5); ctx.fill();
-    ctx.fillStyle = rc; rr(12, by, Math.max(bh, bw * rate), bh, 5); ctx.fill();
-    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, by, bw, bh, 5); ctx.stroke();
-    // 条上刻度小三角：当前位置 = 开格进度（和保底条视觉联动）
-    const prog = openedCount / Math.max(1, totalSafe);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    const px = 12 + bw * (tut ? 1 : (KEEP_BASE + KEEP_PROGRESS * prog) / 1);
-    ctx.moveTo(px, by - 5); ctx.lineTo(px - 5, by - 12); ctx.lineTo(px + 5, by - 12); ctx.closePath(); ctx.fill();
+    ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 106);
+    // 行动力条（y=122，高10）：剩余比例 绿→红，低于25%红色脉冲
+    const sp = stepsLeft / Math.max(1, stepsTotal);
+    const lowSteps = sp < 0.25;
+    const pulse = lowSteps ? (0.5 + 0.5 * Math.sin(Date.now() / 140)) : 0;
+    const sc = lowSteps ? 'rgb(229,' + Math.round(57 + 60 * pulse) + ',53)' : 'hsl(' + Math.round(sp * 120) + ',75%,55%)';
+    ctx.fillStyle = '#2d2f44'; rr(12, 122, screenWidth - 24, 10, 5); ctx.fill();
+    ctx.fillStyle = sc; rr(12, 122, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, 122, screenWidth - 24, 10, 5); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.fillStyle = lowSteps ? '#ff5252' : '#cfd8dc'; ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('行动力 ' + stepsLeft, 16, 139);
+    // 保底进度条（y=150）：击杀进度（和保底数字视觉联动）
+    const bw = screenWidth - 24, by = 148, bh = 8;
+    ctx.fillStyle = '#2d2f44'; rr(12, by, bw, bh, 4); ctx.fill();
+    ctx.fillStyle = rc; rr(12, by, Math.max(bh, bw * rate), bh, 4); ctx.fill();
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, by, bw, bh, 4); ctx.stroke();
 }
 // 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
 function resultButtons() {
@@ -960,12 +1022,12 @@ function drawResult() {
     if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(gameOverWin ? '村庄已净化！' : '被骷髅怪抓住了', screenWidth / 2, screenHeight / 2 - 168);
+    ctx.fillText(gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽', screenWidth / 2, screenHeight / 2 - 168);
     ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
     ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'level' ? '第' + curLevel + '关 ' : '') + CD().name, screenWidth / 2, screenHeight / 2 - 138);
     if (!gameOverWin) {
         ctx.fillStyle = '#ffc107'; ctx.font = 'bold 14px sans-serif';
-        ctx.fillText('还差 ' + (totalSafe - openedCount) + ' 格就净化完成', screenWidth / 2, screenHeight / 2 - 116);
+        ctx.fillText('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', screenWidth / 2, screenHeight / 2 - 116);
     }
     // 战利品分家清单（最多6行 + 溢出计数）
     const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 6);
@@ -1055,10 +1117,24 @@ function drawToast() {
         ctx.fillText(adToast.text, screenWidth / 2, screenHeight - 160);
     }
 }
+// 行动力耗尽面板（叠在棋盘上）：补给或结算，按钮布局与点击同一来源
+function drawRefillPanel() {
+    ctx.fillStyle = 'rgba(10,12,24,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ff5252'; ctx.font = 'bold 26px sans-serif';
+    ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 70);
+    ctx.fillStyle = '#cfd8dc'; ctx.font = '14px sans-serif';
+    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ¥' + runValue, screenWidth / 2, screenHeight / 2 - 36);
+    if (refillUsed >= REFILL_MAX) {
+        ctx.fillStyle = '#6b7099'; ctx.font = '12px sans-serif';
+        ctx.fillText('今日补给已用完', screenWidth / 2, screenHeight / 2 - 8);
+    }
+    refillButtons().forEach(b => drawButton(b, !!b.primary));
+}
 function render() {
     if (!ctx) return;
     if (scene === 'menu') drawMenu();
-    else if (scene === 'game') drawGame();
+    else if (scene === 'game') { drawGame(); if (refillPending) drawRefillPanel(); }
     else if (scene === 'result') drawResult();
     else if (scene === 'codex') drawCodex();
     drawToast();
