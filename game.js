@@ -161,8 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.5.2',
-    developer: '郭晓宇',
+    version: '5.6.0',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -198,8 +197,10 @@ const DIFFICULTY = [
 DIFFICULTY.forEach(d => { d.steps = stepsBudget(d.mines, d.cols, d.rows); });
 
 // ==================== 掉宝带出系统（经济层，v4.2.0 资产复用）===================
-const KEEP_BASE = 0.30;       // 失败保底保留率（30%）
-const KEEP_PROGRESS = 0.50;   // 失败保留率随击杀进度追加（最高+50%）
+const KEEP_BASE = 0.45;       // v5.6.0 失败保底保留率（数值专家方案C：30%→45%）
+const KEEP_PROGRESS = 0.45;   // v5.6.0 失败保留率随击杀进度追加（最高+45%）
+const KEEP_NOBLE_Q = 4;       // v5.6.0 方案C：品质≥传说(q4)无条件必保（近失钩子落在玩家在乎的中坚件上）
+const KEEP_LENIENT = true;    // v5.6.0 方案C+ 开关：击杀进度<40% 时最贵一件仍必保（新手宽容回退；留存数据亮红灯改 false 即回退，勿删逻辑）
 const WIN_BONUS = 1.5;        // 通关带出加成
 // 金额缩写（v5.5.2 BUG-004 修复，规格统一规则）：≥1万 → ¥X.XX万，≥1亿 → ¥X.XX亿，1 万以下整数直显
 function fmtMoney(v) {
@@ -650,13 +651,17 @@ function endGame(win) {
         }
     } else {
         AudioFX.boom();
-        // 失败带出：保底30% + 开格进度×50%；最贵一件必保（占预算），其余按比例装填
+        // v5.6.0 失败带出（数值专家方案C）：保底45% + 开格进度×45%；品质≥传说必保；
+        // C+ 宽容回退：进度<40% 时最贵一件仍必保（KEEP_LENIENT 开关）
         const rate = (curMode === 'level' && curLevel === 1) ? 1 : keepRateNow();
         outcome.rate = rate;
+        const progress = foundCount / Math.max(1, totalSkulls);
         const sorted = runItems.slice().sort((a, b) => b.value - a.value);
         let budget = runValue * rate, kept = 0;
         sorted.forEach((it, idx) => {
-            if (idx === 0 || budget >= it.value) { budget -= it.value; kept += it.value; }
+            const noble = it.q >= KEEP_NOBLE_Q;
+            const lenient = KEEP_LENIENT && progress < 0.4 && idx === 0;
+            if (noble || lenient || budget >= it.value) { budget -= it.value; kept += it.value; }
             else it.keep = false;
         });
         for (const it of runItems) { if (!it.keep) outcome.lost += it.value; }
@@ -676,7 +681,7 @@ function endGame(win) {
         }
     } catch (e) {}
     track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
-    if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) });
+    if (!win) track('near_miss', { kv: 2, diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) }); // kv=2: v5.6.0 方案C口径（此前 kv 缺省=1：最贵必保口径），跨版本对比须分桶
 }
 const ITEM_NAME = { hint: '洞察符' };
 
