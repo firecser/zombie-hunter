@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.5.1',
+    version: '5.5.2',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -201,6 +201,13 @@ DIFFICULTY.forEach(d => { d.steps = stepsBudget(d.mines, d.cols, d.rows); });
 const KEEP_BASE = 0.30;       // 失败保底保留率（30%）
 const KEEP_PROGRESS = 0.50;   // 失败保留率随击杀进度追加（最高+50%）
 const WIN_BONUS = 1.5;        // 通关带出加成
+// 金额缩写（v5.5.2 BUG-004 修复，规格统一规则）：≥1万 → ¥X.XX万，≥1亿 → ¥X.XX亿，1 万以下整数直显
+function fmtMoney(v) {
+    const n = Math.round(Number(v) || 0);
+    if (Math.abs(n) >= 100000000) return '¥' + (n / 100000000).toFixed(2) + '亿';
+    if (Math.abs(n) >= 10000) return '¥' + (n / 10000).toFixed(2) + '万';
+    return '¥' + n;
+}
 // 行动力补给（广告点位，自愿）：补 40% 预算，每局限 2 次；不看广告也能结算带出
 const REFILL_RATE = 0.40;
 const REFILL_MAX = 2;
@@ -539,6 +546,7 @@ function computeCellSize() {
 }
 function startGame(diff) {      // 自由模式入口
     curMode = 'free'; LVL = null;
+    curDiff = diff;             // v5.5.2 BUG-005 修复：此前漏赋 curDiff，CD() 恒回 easy，中/困难棋盘渲染与判定全部按简单档走
     startCore(DIFFICULTY[diff]);
 }
 function startLevel(n) {        // 关卡模式入口
@@ -702,7 +710,7 @@ function grantLoot(item, q, value, r, c) {
     runItems.push({ id: item.id, name: item.name, q, value, keep: true });
     runValue += value;
     pushCellFx('item', r, c, { id: item.id, name: item.name, q, value });   // 格子上驻留"该物品专属造型"几秒
-    lootPopups.push({ x: ox, y: oy, text: item.name + ' ¥' + value, color: QUALITY[q].color, until: Date.now() + 1400 });
+    lootPopups.push({ x: ox, y: oy, text: item.name + ' ' + fmtMoney(value), color: QUALITY[q].color, until: Date.now() + 1400 });
     AudioFX.loot(Math.min(q, 3));
     player.codex[item.id] = (player.codex[item.id] || 0) + 1;
     savePlayer();
@@ -1138,7 +1146,7 @@ function drawItemFx(x, y, s, scale, f) {
     // 价格（品质色，与飘字呼应）：徽章左上方，不与徽章/骷髅压位
     ctx.fillStyle = col; ctx.font = 'bold ' + Math.max(7, Math.floor(B * 0.26)) + 'px sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('¥' + f.value, bx - R - 2, by - R - 2);
+    ctx.fillText(fmtMoney(f.value), bx - R - 2, by - R - 2);
 }
 function drawMenu() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
@@ -1241,9 +1249,9 @@ function drawLootHud(d) {
     const tut = (curMode === 'level' && curLevel === 1);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
-    ctx.fillText('战利品 ¥' + runValue, 12, 106);
+    ctx.fillText('战利品 ' + fmtMoney(runValue), 12, 106);
     ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ¥' + runValue).width + 18, 108);
+    ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ' + fmtMoney(runValue)).width + 18, 108);
     // 保底比例数字（右侧，颜色随击杀进度红→绿）
     const rate = tut ? 1 : keepRateNow();
     const rc = 'hsl(' + Math.round(rate * 120) + ',75%,55%)';
@@ -1296,7 +1304,7 @@ function drawItemRow(it, x, y) {
     const col = it.keep ? QUALITY[it.q].color : '#555a6e';
     ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.font = '13px sans-serif';
     ctx.fillText(it.name, x, y);
-    ctx.textAlign = 'right'; ctx.fillText('¥' + it.value, x + 220, y);
+    ctx.textAlign = 'right'; ctx.fillText(fmtMoney(it.value), x + 220, y);
     if (!it.keep) {   // 被抢走：灰暗+删除线（视觉即规则：这行没了）
         ctx.strokeStyle = '#e53935'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 230, y + 4); ctx.stroke();
@@ -1334,19 +1342,19 @@ function drawResult() {
         const sub = runValue, tot = outcome.total;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#cfd8dc'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('带出 ¥' + sub, screenWidth / 2 - 90, screenHeight / 2 + 62);
+        ctx.fillText('带出 ' + fmtMoney(sub), screenWidth / 2 - 90, screenHeight / 2 + 62);
         ctx.fillStyle = '#81c784'; ctx.font = 'bold 15px sans-serif';
         ctx.fillText('×1.5', screenWidth / 2, screenHeight / 2 + 62);
         ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
-        ctx.fillText('¥' + tot, screenWidth / 2 + 92, screenHeight / 2 + 62);
+        ctx.fillText(fmtMoney(tot), screenWidth / 2 + 92, screenHeight / 2 + 62);
         if (outcome.chest) { ctx.fillStyle = '#4fc3f7'; ctx.font = '12px sans-serif'; ctx.fillText(outcome.chest, screenWidth / 2, screenHeight / 2 + 86); }
     } else if (runValue > 0) {
         // 分家：保住(品质金) vs 被抢(灰红)
         ctx.textAlign = 'center';
         ctx.fillStyle = '#81c784'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('保住 ¥' + Math.round(outcome.kept), screenWidth / 2 - 90, screenHeight / 2 + 62);
+        ctx.fillText('保住 ' + fmtMoney(outcome.kept), screenWidth / 2 - 90, screenHeight / 2 + 62);
         ctx.fillStyle = '#6b7099'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('被抢 ¥' + Math.round(outcome.lost), screenWidth / 2 + 90, screenHeight / 2 + 62);
+        ctx.fillText('被抢 ' + fmtMoney(outcome.lost), screenWidth / 2 + 90, screenHeight / 2 + 62);
         ctx.fillStyle = 'hsl(' + Math.round(outcome.rate * 120) + ',75%,55%)'; ctx.font = '13px sans-serif';
         ctx.fillText('撤离保底 ' + Math.round(outcome.rate * 100) + '%', screenWidth / 2, screenHeight / 2 + 86);
     }
@@ -1373,7 +1381,7 @@ function shareLoot() {
         const val = outcome ? (gameOverWin ? outcome.total : Math.round(outcome.kept)) : runValue;
         const lv = curMode === 'level' ? ('l' + curLevel) : curDiff;
         const query = 'src=share&from=result&lv=' + lv + '&v=' + val;
-        try { wx.shareAppMessage({ title: '我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ¥' + val + ' 战利品！来比比谁带得多', query }); } catch (e) {}
+        try { wx.shareAppMessage({ title: '我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ' + fmtMoney(val) + ' 战利品！来比比谁带得多', query }); } catch (e) {}
         onDone();
         track('share', { slot: 'result', lv, v: val, query });
     } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); }
@@ -1396,7 +1404,7 @@ function drawCodex() {
         ctx.fillStyle = n > 0 ? QUALITY[item.qMax].color : '#666';
         ctx.font = '13px sans-serif';
         const topVal = item.base * QUALITY[item.qMax].mult;
-        ctx.fillText(item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 64, y);
+        ctx.fillText(item.name + '  白' + fmtMoney(item.base) + (item.qMax === 5 ? ' → 红' + fmtMoney(topVal) : ''), 64, y);
         y += 28; if (y > screenHeight - 70) break;
     }
     drawButton(codexButtons()[0], false);
@@ -1425,7 +1433,7 @@ function drawRefillPanel() {
     ctx.fillStyle = '#ff5252'; ctx.font = 'bold 26px sans-serif';
     ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 70);
     ctx.fillStyle = '#cfd8dc'; ctx.font = '14px sans-serif';
-    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ¥' + runValue, screenWidth / 2, screenHeight / 2 - 36);
+    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, screenHeight / 2 - 36);
     if (refillUsed >= REFILL_MAX) {
         ctx.fillStyle = '#6b7099'; ctx.font = '12px sans-serif';
         ctx.fillText('今日补给已用完', screenWidth / 2, screenHeight / 2 - 8);
