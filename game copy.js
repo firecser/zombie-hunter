@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.6.0',    developer: '郭晓宇',
+    version: '5.6.1',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -444,6 +444,7 @@ function checkAdWatchdog() {
     return true;
 }
 function showRewardedAd(onReward, slot) {
+    if (adOpen) return;   // v5.6.1 BUG-006 防重入：广告拉起期间忽略新激励请求（真机异步窗口连点防双发/防顶掉）
     // 浏览器预览：无广告，直接模拟"看完"（并给明显提示）
     if (!IS_WX || !wx.createRewardedVideoAd) {
         showAdToast('[预览] 模拟看完广告');
@@ -912,7 +913,7 @@ function resultTap(x, y) {
             if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else startGame(curDiff); }
             else if (b.key === 'menu') scene = 'menu';
             else if (b.key === 'share') shareLoot();
-            else if (b.key === 'double') {
+            else if (b.key === 'double' && !doubleGoldUsed) {   // v5.6.1 BUG-006：点击判定校验已翻倍，防同帧连点双发
                 showRewardedAd(() => {
                     const base = gameOverWin ? outcome.total : Math.round(outcome.kept);
                     const bonus = Math.max(100, base);
