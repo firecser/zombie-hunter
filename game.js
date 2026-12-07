@@ -51,8 +51,11 @@ const UI_SLICES = {
     btn_s_press:   'images/ui/ui_common_btn_secondary_press@v1.png',
     btn_s_disable: 'images/ui/ui_common_btn_secondary_disable@v1.png',
     bar_track:     'images/ui/ui_battle_bar_track@v1.png',            // 32×16 逻辑，九宫格 4/2/4/2（内容带纵向 4..12）
-    bar_ap:        'images/ui/ui_battle_bar_ap@v1.png',
-    bar_guarantee: 'images/ui/ui_battle_bar_guarantee@v1.png',
+    bar_ap_normal: 'images/ui/ui_battle_bar_ap_normal@v1.png',        // 行动力填充·常态绿（sp≥25%）
+    bar_ap_warn:   'images/ui/ui_battle_bar_ap_warn@v1.png',          // 行动力填充·警示红（sp<25%）
+    bar_guarantee_r: 'images/ui/ui_battle_bar_guarantee_r@v1.png',    // 保底填充·红档（rate≤33%）
+    bar_guarantee_y: 'images/ui/ui_battle_bar_guarantee_y@v1.png',    // 保底填充·黄档（33%<rate≤66%）
+    bar_guarantee_g: 'images/ui/ui_battle_bar_guarantee_g@v1.png',    // 保底填充·绿档（rate>66%）
     money_board:   'images/ui/ui_result_money_board@v1.png',          // 200×56 逻辑，九宫格 12/12/12/12
     loot_row:      'images/ui/ui_result_loot_row@v1.png',             // 384×48 逻辑，九宫格 4/4/4/4
     loot_row_hl:   'images/ui/ui_result_loot_row_highlight@v1.png',
@@ -61,7 +64,37 @@ const UI_SLICES = {
     badge_q2:      'images/ui/ui_battle_loot_badge_q2@v1.png',
     badge_q3:      'images/ui/ui_battle_loot_badge_q3@v1.png',
     badge_q4:      'images/ui/ui_battle_loot_badge_q4@v1.png',
-    badge_q5:      'images/ui/ui_battle_loot_badge_q5@v1.png'
+    badge_q5:      'images/ui/ui_battle_loot_badge_q5@v1.png',
+    // B3 正式稿第一批（v5.4.0）：20 件装备图标 128×128 @2x（64 逻辑画布），材质上色、品质中立（品质由徽章环/飘字承载）
+    icon_sandal:      'images/ui/icon_equip_sandal@v1.png',
+    icon_bracer:      'images/ui/icon_equip_bracer@v1.png',
+    icon_flask:       'images/ui/icon_equip_flask@v1.png',
+    icon_rope:        'images/ui/icon_equip_rope@v1.png',
+    icon_rusty_sword: 'images/ui/icon_equip_rusty_sword@v1.png',
+    icon_wood_shield: 'images/ui/icon_equip_wood_shield@v1.png',
+    icon_bone_necklace: 'images/ui/icon_equip_bone_necklace@v1.png',
+    icon_leather_armor: 'images/ui/icon_equip_leather_armor@v1.png',
+    icon_iron_helm:   'images/ui/icon_equip_iron_helm@v1.png',
+    icon_hunter_bow:  'images/ui/icon_equip_hunter_bow@v1.png',
+    icon_staff:       'images/ui/icon_equip_staff@v1.png',
+    icon_scroll:      'images/ui/icon_equip_scroll@v1.png',
+    icon_earring:     'images/ui/icon_equip_earring@v1.png',
+    icon_pocket_watch: 'images/ui/icon_equip_pocket_watch@v1.png',
+    icon_talisman:    'images/ui/icon_equip_talisman@v1.png',
+    icon_mithril:     'images/ui/icon_equip_mithril@v1.png',
+    icon_ench_sword:  'images/ui/icon_equip_ench_sword@v1.png',
+    icon_temple_badge: 'images/ui/icon_equip_temple_badge@v1.png',
+    icon_dragon_scale: 'images/ui/icon_equip_dragon_scale@v1.png',
+    icon_crown:       'images/ui/icon_equip_crown@v1.png'
+};
+// 装备 id → 切图键映射（与代码 ITEMS id 一一对应，勿调换）
+const ICON_BY_ID = {
+    shoe: 'icon_sandal', bracelet: 'icon_bracer', flask: 'icon_flask', rope: 'icon_rope',
+    rustsword: 'icon_rusty_sword', woodshield: 'icon_wood_shield', bonechain: 'icon_bone_necklace',
+    leather: 'icon_leather_armor', ironhelm: 'icon_iron_helm', bow: 'icon_hunter_bow',
+    staff: 'icon_staff', scroll: 'icon_scroll', earring: 'icon_earring', watch: 'icon_pocket_watch',
+    talisman: 'icon_talisman', silver: 'icon_mithril', enchant: 'icon_ench_sword',
+    badge: 'icon_temple_badge', dragonscale: 'icon_dragon_scale', crown: 'icon_crown'
 };
 const uiImgs = {};
 function createUiImage() {
@@ -118,7 +151,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.3.0',
+    version: '5.4.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -960,6 +993,9 @@ function drawMineFx(x, y, s, scale, now) {
 // 20 种物品专属造型：程序化 Canvas 绘制，形状与物品名一一对应（零图片资产）
 // 参数：cx,cy=图标中心, u=半尺寸, col=品质色(用于描边/高光)。所有造型共用一套 helper。
 function drawItemIcon(id, cx, cy, u, col) {
+    // B3 正式切图优先（材质上色、品质中立；切图 64×64 逻辑、主体占 72%）：绘制边长 2.4u，主体≈1.73u 与程序化造型尺寸衔接
+    const iconKey = ICON_BY_ID[id];
+    if (iconKey && drawSlice(iconKey, cx - u * 1.2, cy - u * 1.2, u * 2.4, u * 2.4)) return;
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const lw = Math.max(1, u * 0.11);
@@ -1195,8 +1231,10 @@ function drawLootHud(d) {
     const pulse = lowSteps ? (0.5 + 0.5 * Math.sin(Date.now() / 140)) : 0;
     const sc = lowSteps ? 'rgb(229,' + Math.round(57 + 60 * pulse) + ',53)' : 'hsl(' + Math.round(sp * 120) + ',75%,55%)';
     if (drawSlice9('bar_track', 12, 118, screenWidth - 24, 16, 4, 2, 4, 2)) {
-        // 切图槽 + 程序化动态色填充（bar_ap 静态绿渐变与「越少越红」规则冲突，见文档 B4 批注；颜色规则优先）
-        ctx.fillStyle = sc; rr(16, 122, Math.max(12, (screenWidth - 32) * sp), 8, 4); ctx.fill();
+        // 双态填充（参数表 8）：宽度表达进度、颜色表达危险程度；<25% 切警示红，fallback 保留动态色
+        const fillW = Math.max(12, (screenWidth - 32) * sp);
+        drawSlice9(lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', 16, 122, fillW, 8, 2, 1, 2, 1) ||
+        (ctx.fillStyle = sc, rr(16, 122, fillW, 8, 4), ctx.fill());
     } else {
         ctx.fillStyle = '#2d2f44'; rr(12, 122, screenWidth - 24, 10, 5); ctx.fill();
         ctx.fillStyle = sc; rr(12, 122, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
@@ -1207,8 +1245,11 @@ function drawLootHud(d) {
     // 保底进度条（B1 切图同上）：击杀进度（和保底数字视觉联动）
     const bw = screenWidth - 24, by = 146, bh = 16;
     if (drawSlice9('bar_track', 12, by, bw, bh, 4, 2, 4, 2)) {
-        // 同上：填充保留动态色（hsl 红→绿随保底率），槽为切图
-        ctx.fillStyle = rc; rr(16, by + 4, Math.max(12, (bw - 8) * rate), 8, 4); ctx.fill();
+        // 三档填充（参数表 8）：≤33% 红 / 33–66% 黄 / >66% 绿；宽度仍按保底率拉伸
+        const gKey = rate <= 0.33 ? 'bar_guarantee_r' : (rate <= 0.66 ? 'bar_guarantee_y' : 'bar_guarantee_g');
+        const fillW = Math.max(12, (bw - 8) * rate);
+        drawSlice9(gKey, 16, by + 4, fillW, 8, 2, 1, 2, 1) ||
+        (ctx.fillStyle = rc, rr(16, by + 4, fillW, 8, 4), ctx.fill());
     } else {
         ctx.fillStyle = '#2d2f44'; rr(12, by + 2, bw, 8, 4); ctx.fill();
         ctx.fillStyle = rc; rr(12, by + 2, Math.max(8, bw * rate), 8, 4); ctx.fill();
