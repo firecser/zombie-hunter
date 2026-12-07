@@ -1,4 +1,6 @@
-// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.0.0
+// 制霸新手村的骷髅怪 - 反扫雷掉宝版 v5.1.0
+// v5.1.0：技能精简——底部只保留洞察符(持续标记一只骷髅直到击杀，不插旗不锁死)，删除透视镜/探测器/补力卡
+//   理由：行动力充裕使"省步/补步"技能失效；全场现形架空no-guess推理；其余技能无增量信息
 // v5.0.0：核心玩法反转——雷=骷髅怪(携带装备)，点中骷髅怪=击杀必掉装备；踩空=显示周围骷髅数+耗1行动力
 //   行动步数制：预算=round(骷髅数×3.2+格数×0.1)，来源：弱solver完美玩家模拟(p95×1.10陡坡紧预算,3000局/档校准)
 //   实测完美玩家完成一局点击数：教学~5/初级24/中级67/高级148，p95为8/33/83/173——"连续踩空扣命"已被证伪废弃
@@ -35,7 +37,7 @@ if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', r
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.0.0',
+    version: '5.1.0',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -115,7 +117,7 @@ const ITEMS = [
 const TOTAL_Q_WEIGHT = QUALITY.reduce((s, q) => s + q.weight, 0);
 
 // 通关宝箱道具池（道具不再从格子掉落，改由通关奖励发放；保险针随反转玩法淘汰）
-const REWARD_ITEMS = ['hint', 'xray', 'sweeper', 'doublecard'];
+const REWARD_ITEMS = ['hint'];
 
 // ==================== 关卡模式（教学必过 + 阶梯，行动力预算随骷髅数放大）====================
 const LADDER = [
@@ -167,7 +169,7 @@ const AudioFX = {
 function freshPlayer() {
     return {
         coins: 0, gems: 0, dropBuff: 0,      // dropBuff: 永久掉率加成（百分点，上限10）；coins=累计带出评分
-        items: { hint: 0, xray: 0, sweeper: 0, doublecard: 0 },
+        items: { hint: 0 },
         skins: { default: true, snow: false, star: false },
         activeSkin: 'default',
         codex: {},                            // 图鉴：物品种类 id -> 收集数量
@@ -186,6 +188,8 @@ if (!player.bestValue) player.bestValue = {}; // v4.1.0 老档迁移
 player.items.insure = undefined; delete player.items.insure;      // v5.0.0 保险针随玩法反转淘汰
 player.items.hintfrag = undefined; delete player.items.hintfrag;   // v4.0 旧道具清理
 player.items.insfrag = undefined; delete player.items.insfrag;
+// v5.1.0 技能精简：只保留洞察符，清理透视镜/探测器/补力卡老档
+delete player.items.xray; delete player.items.sweeper; delete player.items.doublecard;
 function savePlayer() { safeSet('player', player); }
 
 // ==================== 状态机 ====================
@@ -204,7 +208,7 @@ let stepsLeft = 0;          // 剩余行动力（踩空耗1步，教学关不耗
 let stepsTotal = 0;         // 本局行动力预算
 let refillUsed = 0;         // 行动力补给次数（广告，限 REFILL_MAX）
 let refillPending = false;  // 行动力耗尽：弹出补给/结算面板
-let nextFreeProbe = false;  // 探测器：下次踩空免耗行动力
+let hintMarks = [];         // v5.1.0 洞察符：被持续标记的骷髅坐标 [{r,c},...]，击杀或局末清除
 let flagsPlaced = 0;
 let gameOverWin = false;
 let doubleGoldUsed = false;
@@ -395,7 +399,7 @@ function startCore(d) {
     firstClick = true; openedCount = 0; flagsPlaced = 0;
     foundCount = 0; totalSkulls = d.mines;
     stepsTotal = d.steps || stepsBudget(d.mines, d.cols, d.rows);
-    stepsLeft = stepsTotal; refillUsed = 0; refillPending = false; nextFreeProbe = false;
+    stepsLeft = stepsTotal; refillUsed = 0; refillPending = false; hintMarks = [];
     gameOverWin = false; doubleGoldUsed = false;
     lootPopups = []; cellFx = []; toastMsg = null;
     runItems = []; runValue = 0;
@@ -409,12 +413,9 @@ function openCell(r, c) {
     if (cell.open || cell.flag) return;
     if (firstClick) { placeMines(r, c); firstClick = false; }
     if (cell.mine) { killSkull(r, c); return; }   // 点中骷髅怪=击杀带出装备（不耗行动力）
-    // 踩空（安全格）：显示周围骷髅数，耗 1 行动力（教学关/探测器免耗）
+    // 踩空（安全格）：显示周围骷髅数，耗 1 行动力（教学关免耗）
     const tut = (curMode === 'level' && curLevel === 1);
-    if (!tut) {
-        if (nextFreeProbe) { nextFreeProbe = false; toastMsg = { text: '探测器：本次免费探路', until: Date.now() + 1300 }; }
-        else if (stepsLeft > 0) stepsLeft--;
-    }
+    if (!tut && stepsLeft > 0) stepsLeft--;
     floodOpen(r, c);
     AudioFX.dig();
     if (stepsLeft <= 0 && foundCount < totalSkulls && !tut) {
@@ -436,6 +437,7 @@ function floodOpen(r, c) {
 function killSkull(r, c) {
     const cell = board[r][c];
     cell.open = true; cell.killed = true; foundCount++;
+    if (hintMarks.length) hintMarks = hintMarks.filter(m => !(m.r === r && m.c === c)); // v5.1.0 击杀后清除该格洞察标记
     pushCellFx('mine', r, c);                 // 击杀反馈：骷髅+红脉冲（v4.2.1 资产复用）
     rollLoot(r, c);                           // 必掉装备（抽品质/物品/价值浮动）
     AudioFX.loot(3);
@@ -509,7 +511,7 @@ function endGame(win) {
     track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
     if (!win) track('near_miss', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) });
 }
-const ITEM_NAME = { hint: '洞察符', xray: '透视镜', sweeper: '探测器', doublecard: '双倍金币卡' };
+const ITEM_NAME = { hint: '洞察符' };
 
 // ==================== 掉宝逻辑（击杀骷髅怪必掉装备）====================
 function rollLoot(r, c) {
@@ -579,40 +581,30 @@ function handleTap(x, y, longPress) {
 function hudTap(x, y) {
     // 顶部返回按钮
     if (x > screenWidth - 90 && y < 60) { scene = 'menu'; return; }
-    // 道具按钮区（底部一排）
-    const bw = 64, gap = 8, total = 4 * bw + 3 * gap;
-    const sx = (screenWidth - total) / 2, sy = screenHeight - 104;
-    for (let i = 0; i < 4; i++) {
-        if (x >= sx + i * (bw + gap) && x <= sx + i * (bw + gap) + bw && y >= sy && y <= sy + 48) {
-            useItem(i); return;
-        }
-    }
+    // 道具按钮区（v5.1.0 底部单个洞察符按钮）
+    const bw = 64, sy = screenHeight - 104;
+    const bx = (screenWidth - bw) / 2;
+    if (x >= bx && x <= bx + bw && y >= sy && y <= sy + 48) { useItem(0); return; }
 }
+// v5.1.0 洞察符：持续标记一只未击杀骷髅，直到被击杀或本局结束；不插旗、不锁死、可直接点杀
 function useItem(idx) {
-    const keys = ['hint', 'xray', 'sweeper', 'doublecard'];
-    const key = keys[idx];
-    if (!player.items[key]) { toastMsg = { text: '没有该道具', until: Date.now() + 1200 }; return; }
-    if (key === 'doublecard') {
-        // 双倍金币卡 → 应急行动力（反转模式金币是评分口径，卡转直接资源）
-        stepsLeft += 20; player.items[key]--;
-        toastMsg = { text: '应急行动力 +20', until: Date.now() + 1600 };
-    } else if (key === 'hint') {
-        // 洞察符：标记一只骷髅怪（击杀目标）
-        for (let r = 0; r < CD().rows; r++) for (let c = 0; c < CD().cols; c++) {
-            if (!board[r][c].open && board[r][c].mine && !board[r][c].flag) { toggleFlag(r, c); player.items[key]--; toastMsg = { text: '标记一只骷髅怪！', until: Date.now() + 1400 }; return; }
+    if (idx !== 0) return;  // 底部仅洞察符一个技能位
+    if (!player.items.hint) { toastMsg = { text: '没有洞察符', until: Date.now() + 1200 }; return; }
+    if (firstClick) { toastMsg = { text: '先翻开一格，再使用洞察符', until: Date.now() + 1600 }; return; } // 首击前未布雷，标记无意义
+    const d = CD();
+    for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
+        const cell = board[r][c];
+        if (!cell.open && cell.mine && !cell.killed) {
+            if (hintMarks.some(m => m.r === r && m.c === c)) continue;  // 已标记的不重复选
+            hintMarks.push({ r, c });
+            player.items.hint--;
+            toastMsg = { text: '洞察符：骷髅怪已标记！', until: Date.now() + 1400 };
+            savePlayer();
+            return;
         }
-        toastMsg = { text: '没有可标记的骷髅怪', until: Date.now() + 1400 };
-    } else if (key === 'xray') {
-        toastMsg = { text: '透视镜：骷髅怪现形', until: Date.now() + 2000 };
-        xrayUntil = Date.now() + 2000; player.items[key]--;
-    } else if (key === 'sweeper') {
-        // 探测器：下次踩空免耗行动力
-        nextFreeProbe = true; player.items[key]--;
-        toastMsg = { text: '探测器：下次探路免费', until: Date.now() + 1600 };
     }
-    savePlayer();
+    toastMsg = { text: '没有可标记的骷髅怪', until: Date.now() + 1400 };
 }
-let xrayUntil = 0;
 
 // ==================== 菜单/结算按钮布局 ====================
 function menuButtons() {
@@ -935,7 +927,12 @@ function drawGame() {
             ctx.fillStyle = '#4a4e69'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
             ctx.fillStyle = '#6b7099'; ctx.fillRect(x + 2, y + 2, s - 4, 3);
             if (cell.flag) { ctx.fillStyle = '#ff7043'; ctx.font = 'bold ' + Math.floor(s * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('旗', x + s / 2, y + s / 2); }
-            else if (xrayUntil > Date.now() && cell.mine) { drawSkull(x + s / 2, y + s / 2, s * 0.7); }
+            else if (hintMarks.some(m => m.r === r && m.c === c) && cell.mine) {
+                // v5.1.0 洞察符标记：金色描边底 + 骷髅持续显形（直到击杀/局末），与临时现形区分
+                ctx.fillStyle = '#5a4a1a'; ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
+                ctx.strokeStyle = '#ffc107'; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+                drawSkull(x + s / 2, y + s / 2, s * 0.7);
+            }
         }
         ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
         ctx.restore();
@@ -943,16 +940,13 @@ function drawGame() {
     // 格子临时形象（骷髅/战利品图标）：叠在棋盘之上
     drawCellFx(Date.now());
     // 道具栏
-    const keys = ['hint','xray','sweeper','doublecard'], labels = ['洞察','透视','探测','补力'];
-    const bw = 64, gap = 8, total = 4 * bw + 3 * gap, sx = (screenWidth - total) / 2, sy = screenHeight - 104;
+    // v5.1.0 道具栏：仅洞察符一个按钮，居中
+    const bw = 64, x = (screenWidth - bw) / 2, sy = screenHeight - 104, n = player.items.hint || 0;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < 4; i++) {
-        const x = sx + i * (bw + gap), n = player.items[keys[i]] || 0;
-        ctx.fillStyle = n > 0 ? '#4a4e69' : '#2d2f44'; rr(x, sy, bw, 48, 8); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; rr(x, sy, bw, 48, 8); ctx.stroke();
-        ctx.fillStyle = n > 0 ? '#fff' : '#666'; ctx.font = '14px sans-serif'; ctx.fillText(labels[i], x + bw / 2, sy + 18);
-        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 12px sans-serif'; ctx.fillText('×' + n, x + bw / 2, sy + 36);
-    }
+    ctx.fillStyle = n > 0 ? '#4a4e69' : '#2d2f44'; rr(x, sy, bw, 48, 8); ctx.fill();
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; rr(x, sy, bw, 48, 8); ctx.stroke();
+    ctx.fillStyle = n > 0 ? '#fff' : '#666'; ctx.font = '14px sans-serif'; ctx.fillText('洞察', x + bw / 2, sy + 18);
+    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 12px sans-serif'; ctx.fillText('×' + n, x + bw / 2, sy + 36);
     // 掉宝飘字
     const now = Date.now();
     lootPopups = lootPopups.filter(p => p.until > now);
