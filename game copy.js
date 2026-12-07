@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.5.0',
+    version: '5.5.1',
     developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -721,6 +721,12 @@ function handleTap(x, y, longPress) {
     if (scene === 'menu') { menuTap(x, y); return; }
     if (scene === 'result') { resultTap(x, y); return; }
     if (scene === 'rank') { rankTap(x, y); return; }
+    if (scene === 'codex') {   // v5.5.1 BUG-003：图鉴返回路由（此前缺失，真机困在图鉴页）
+        for (const b of codexButtons()) {
+            if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { scene = 'menu'; return; }
+        }
+        return;
+    }
     if (scene === 'game') {
         // 行动力耗尽面板：只响应面板按钮
         if (refillPending) {
@@ -796,6 +802,10 @@ function openRank(key) {
                 width: Math.max(200, screenWidth - 60), height: Math.max(220, screenHeight - 300) });
         }
     } catch (e) {}
+}
+// 图鉴页按钮（v5.5.1 BUG-003 修复：绘制与点击判定同一来源，此前 handleTap 无 codex 分支导致真机困在图鉴页）
+function codexButtons() {
+    return [{ key: 'back', label: '返回', x: screenWidth / 2 - 90, y: screenHeight - 60, w: 180, h: 44 }];
 }
 function rankButtons() {
     const bw = 110, bh = 46, gap = 10;
@@ -1389,7 +1399,7 @@ function drawCodex() {
         ctx.fillText(item.name + '  白¥' + item.base + (item.qMax === 5 ? ' → 红¥' + topVal : ''), 64, y);
         y += 28; if (y > screenHeight - 70) break;
     }
-    drawButton({ x: screenWidth / 2 - 90, y: screenHeight - 60, w: 180, h: 44, label: '返回' }, false);
+    drawButton(codexButtons()[0], false);
 }
 function drawToast() {
     const now = Date.now();
