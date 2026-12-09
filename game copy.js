@@ -959,9 +959,11 @@ function menuButtons() {
         label: '第 ' + player.level + ' 关 · ' + lv.name, sub: lv.desc
     });
     // v5.7.0 每日同盘（全服同一 seed，每天换盘）
+    const dk = 'd' + dayKey();
+    const dbest = (player.bestValue && player.bestValue[dk]) || 0;
     btns.push({
         x: cx - bw / 2, y: sy + (bh + 10), w: bw, h: bh, kind: 'daily',
-        label: '每日猎场 · 今日同盘', sub: '9×9 · 行动力10 · 和好友比同题'
+        label: '每日猎场 · 今日同盘', sub: '9×9 · 行动力10 · 今日最佳 ' + fmtMoney(dbest)
     });
     // 自由挑战三档（v4.0.0 经典模式保留）
     DIFFICULTY.forEach((d, i) => btns.push({
@@ -1573,9 +1575,11 @@ function shareLoot() {
         const query = 'src=share&from=result&lv=' + lv + '&v=' + val + '&seed=' + (boardSeed || 0) + '&gap=' + gap + '&m=' + curMode;
         const challenge = (curMode === 'daily' || (curMode === 'level' && curLevel === 2));
         const title = challenge
-            ? (gap > 0
-                ? ('同一盘挑战：我差 ' + gap + ' 只，带出 ' + fmtMoney(val) + '，你能过吗？')
-                : ('同一盘挑战：我通关了，带出 ' + fmtMoney(val) + '，你能过吗？'))
+            ? (outcome && outcome.cashout
+                ? ('同一盘挑战：我撤离带出 ' + fmtMoney(val) + '，你能超过吗？')
+                : (gap > 0
+                    ? ('同一盘挑战：我差 ' + gap + ' 只，带出 ' + fmtMoney(val) + '，你能过吗？')
+                    : ('同一盘挑战：我通关了，带出 ' + fmtMoney(val) + '，你能过吗？')))
             : ('我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ' + fmtMoney(val) + ' 战利品！来比比谁带得多');
         makeShareCard(val, lv, (imageUrl) => {
             try { wx.shareAppMessage({ title, query, imageUrl: imageUrl || undefined }); } catch (e) {}
