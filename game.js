@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.6.2',    developer: '郭晓宇',
+    version: '5.7.0',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -187,7 +187,7 @@ function safeSet(key, val) {
 // ==================== 数值配置 ====================
 // 行动力预算公式：round(骷髅数×3.2 + 格数×0.1)——来源：完美玩家solver模拟 p95×1.10 陡坡紧预算
 // 实测校准：9×9/10→38(公式40)、12×12/24→93(公式91)、16×16/50→190(公式186)，教学关12(完美5步,超宽裕必过)
-function stepsBudget(mines, cols, rows) { return Math.round(mines * 3.2 + cols * rows * 0.1); }
+function stepsBudget(mines, cols, rows) { return Math.max(20, Math.round(mines * 2.2 - 5)); }   // v5.7.0 方案C/数值§10 A：耗尽率 8-15%，20 为广告可救回下限
 
 const DIFFICULTY = [
     { key: 'easy',   name: '村口空地', cols: 9,  rows: 9,  mines: 10, cell: 0,  desc: '9×9 · 10只骷髅' },
@@ -251,6 +251,42 @@ const TOTAL_Q_WEIGHT = QUALITY.reduce((s, q) => s + q.weight, 0);
 // 通关宝箱道具池（道具不再从格子掉落，改由通关奖励发放；保险针随反转玩法淘汰）
 const REWARD_ITEMS = ['hint'];
 
+// ==================== 固定盘 / 每日同盘（v5.7.0 方案C）====================
+// 选盘依据：数值/pick_level_seeds.js（solver 9-10 步、random 均值≥14），seed 1894 为第2关固定盘
+function mulberry32(a) {
+    return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+function hashSeed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+}
+const DAILY_SEEDS = [1894, 366, 2341, 3763, 3720, 681, 951, 2673, 3648, 94, 2687, 2614, 1761, 3102, 166, 358, 3575, 2270, 1411, 533, 632, 2495, 2271, 3928, 3852, 3073, 141, 2541, 1332, 1448];
+const DAILY_CFG = { name: '每日猎场', cols: 9, rows: 9, mines: 10, steps: 10 };
+let boardSeed = 0;          // 0 = 随机盘；非0 = 固定盘（每日/第2关）
+function dayKey() {
+    const d = new Date();
+    return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+}
+function dailySeed() {
+    const k = dayKey();
+    const idx = Math.abs(hashSeed('daily-' + k)) % DAILY_SEEDS.length;
+    return DAILY_SEEDS[idx];
+}
+function modeKey() {
+    if (curMode === 'daily') return 'd' + dayKey();
+    return curMode === 'level' ? 'l' + curLevel : curDiff;
+}
+function modeLabel() {
+    if (curMode === 'daily') return '每日猎场';
+    return curMode === 'level' ? ('第' + curLevel + '关') : '自由模式';
+}
+
 // ==================== 关卡模式（教学必过 + 阶梯，行动力预算随骷髅数放大）====================
 const LADDER = [
     null,                                                        // 占位 index0
@@ -263,10 +299,10 @@ function levelCfg(n) {
     let name, cols, rows, mines;
     if (n <= LADDER.length - 1) { const L = LADDER[n]; name = L.name; cols = L.cols; rows = L.rows; mines = L.mines; }
     else { name = '无尽墓地'; cols = 16; rows = 16; mines = Math.min(58, 50 + (n - 4) * 2); }
-    const steps = (n === 1) ? 14 : stepsBudget(mines, cols, rows);
+    const steps = (n === 1) ? 14 : (n === 2 ? 10 : (n === 3 ? 38 : (n === 4 ? 88 : stepsBudget(mines, cols, rows))));
     const desc = n === 1 ? cols + '×' + rows + ' · ' + mines + '只骷髅 · 踩空不耗力'
                          : cols + '×' + rows + ' · ' + mines + '只骷髅 · 行动力' + steps;
-    return { key: 'l' + n, name, cols, rows, mines, steps, desc };
+    return { key: 'l' + n, name, cols, rows, mines, steps, desc, seed: n === 2 ? 1894 : 0 };   // 第2关固定盘（选盘脚本 pick_level_seeds.js）
 }
 
 // ==================== 音效（Web Audio 合成，浏览器/微信通用）====================
@@ -345,6 +381,8 @@ let stepsLeft = 0;          // 剩余行动力（踩空耗1步，教学关不耗
 let stepsTotal = 0;         // 本局行动力预算
 let refillUsed = 0;         // 行动力补给次数（广告，限 REFILL_MAX）
 let refillPending = false;  // 行动力耗尽：弹出补给/结算面板
+let shareReviveUsed = false; // v5.7.0 分享求助：每局一次
+let cashOutUsed = false;     // v5.7.0 主动撤离：每局一次
 let hintMarks = [];         // v5.1.0 洞察符：被持续标记的骷髅坐标 [{r,c},...]，击杀或局末清除
 let flagsPlaced = 0;
 let gameOverWin = false;
@@ -532,10 +570,11 @@ function weakSolvable(safeR, safeC) {
 // 性能实测：16×16/50 平均重试 44 次、单局 3.85ms，微信端开局无压力
 function placeMines(safeR, safeC) {
     const d = CD();
+    const rnd = boardSeed ? mulberry32(boardSeed) : Math.random;   // v5.7.0：固定盘用种子 RNG，随机盘保持 Math.random
     for (let attempt = 0; attempt < 500; attempt++) {
         let placed = 0;
         while (placed < d.mines) {
-            const r = (Math.random() * d.rows) | 0, c = (Math.random() * d.cols) | 0;
+            const r = (rnd() * d.rows) | 0, c = (rnd() * d.cols) | 0;
             if (board[r][c].mine) continue;
             if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue; // 首击保护：3×3 无骷髅
             board[r][c].mine = true; placed++;
@@ -562,13 +601,25 @@ function startLevel(n) {        // 关卡模式入口
     LVL = levelCfg(n);
     startCore(LVL);
 }
+function startDaily() {         // v5.7.0 每日同盘：全服同一 seed，9×9·10，预算10
+    curMode = 'daily'; curLevel = 0; curDiff = 0;
+    const k = dayKey();
+    LVL = Object.assign({}, DAILY_CFG, { key: 'd' + k, seed: dailySeed(), desc: '9×9 · 10只骷髅 · 行动力10 · 今日同一盘' });
+    startCore(LVL);
+}
 function startCore(d) {
     scene = 'game';
     board = buildBoard(d);
+    boardSeed = Number(d.seed) || 0;
     firstClick = true; openedCount = 0; flagsPlaced = 0;
+    if (boardSeed) {   // 固定盘：开局按中心安全格布雷，所有人同一张盘（点中骷髅=收益，不影响公平）
+        placeMines((d.rows / 2) | 0, (d.cols / 2) | 0);
+        firstClick = false;
+    }
     foundCount = 0; totalSkulls = d.mines;
     stepsTotal = d.steps || stepsBudget(d.mines, d.cols, d.rows);
     stepsLeft = stepsTotal; refillUsed = 0; refillPending = false; hintMarks = [];
+    shareReviveUsed = false; cashOutUsed = false;
     gameOverWin = false; doubleGoldUsed = false;
     lootPopups = []; cellFx = []; toastMsg = null;
     runItems = []; runValue = 0;
@@ -592,7 +643,7 @@ function openCell(r, c) {
     AudioFX.dig();
     if (stepsLeft <= 0 && foundCount < totalSkulls && !tut) {
         refillPending = true;   // 行动力耗尽：弹出补给/结算面板（自愿看广告，或结算带出）
-        track('steps_out', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, found: foundCount, run: runValue });
+        track('steps_out', { diff: modeKey(), found: foundCount, run: runValue });
     }
 }
 function floodOpen(r, c) {
@@ -630,17 +681,26 @@ function keepRateNow() {
 // 行动力耗尽面板：补给（广告，自愿）或结算带出
 function refillButtons() {
     const bw = 220, bh = 50, cx = screenWidth / 2;
+    const gain = Math.max(6, Math.round(stepsTotal * REFILL_RATE));
     const btns = [];
-    if (refillUsed < REFILL_MAX) btns.push({ key: 'refill', label: '看广告 · 行动力+' + Math.round(stepsTotal * REFILL_RATE), primary: true, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 20 });
-    btns.push({ key: 'settle', label: '结算带出', x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 20 + (bh + 12) * btns.length });
+    if (refillUsed < REFILL_MAX) btns.push({ key: 'refill', label: '看广告 · 行动力+' + gain, primary: true, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 });
+    if (!shareReviveUsed) btns.push({ key: 'share', label: '分享求助 · 行动力+' + gain, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
+    btns.push({ key: 'settle', label: '结算带出', x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
     return btns;
 }
-function endGame(win) {
-    scene = 'result'; gameOverWin = win;
+function endGame(win, cashout) {
+    scene = 'result'; gameOverWin = win || !!cashout;
     elapsed = Math.floor((Date.now() - gameStartAt) / 1000);
-    outcome = { kept: 0, lost: 0, rate: 1, bonus: 0, total: 0, chest: '', newBest: false };
+    outcome = { kept: 0, lost: 0, rate: 1, bonus: 0, total: 0, chest: '', newBest: false, cashout: !!cashout };
     const bk = CD().key;
-    if (win) {
+    if (cashout) {
+        // v5.7.0 主动撤离：战利品 100% 落袋，无 ×1.5 通关加成；不解锁关卡、不发宝箱
+        AudioFX.win();
+        outcome.total = runValue;
+        outcome.kept = runValue;
+        outcome.rate = 1;
+        player.coins += runValue;
+    } else if (win) {
         AudioFX.win();
         // 通关带出：总价 ×1.5
         outcome.total = Math.round(runValue * WIN_BONUS);
@@ -679,7 +739,7 @@ function endGame(win) {
         player.coins += Math.round(kept);
     }
     // 单局最佳（按关卡/难度 key）
-    const finalVal = win ? outcome.total : Math.round(outcome.kept);
+    const finalVal = (win || cashout) ? outcome.total : Math.round(outcome.kept);
     if (runValue > 0 && (!player.bestValue[bk] || finalVal > player.bestValue[bk])) {
         player.bestValue[bk] = finalVal; outcome.newBest = true;
     }
@@ -690,8 +750,15 @@ function endGame(win) {
             wx.setUserCloudStorage({ kvList: [{ key: 'bestValue_' + bk, value: String(finalVal) }] });
         }
     } catch (e) {}
-    track('game_end', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, win: win ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
-    if (!win) track('near_miss', { kv: 2, diff: curMode === 'level' ? 'l' + curLevel : curDiff, remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) }); // kv=2: v5.6.0 方案C口径（此前 kv 缺省=1：最贵必保口径），跨版本对比须分桶
+    track('game_end', { diff: modeKey(), win: win ? 1 : 0, cashout: cashout ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
+    if (!win && !cashout) track('near_miss', { kv: 2, diff: modeKey(), remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) }); // kv=2: v5.6.0 方案C口径（此前 kv 缺省=1：最贵必保口径），跨版本对比须分桶
+}
+function cashOut() {
+    if (scene !== 'game' || gameOverWin || refillPending || cashOutUsed) return;
+    if (runValue <= 0) { toastMsg = { text: '还没有战利品，先猎杀一只骷髅怪', until: Date.now() + 1600 }; return; }
+    cashOutUsed = true;
+    track('cashout', { diff: modeKey(), run: runValue, found: foundCount, steps: stepsLeft });
+    endGame(true, true);
 }
 const ITEM_NAME = { hint: '洞察符' };
 
@@ -704,7 +771,7 @@ function rollLoot(r, c) {
         q = 4;
         player.firstLootDone = true;
         savePlayer();
-        track('first_loot_guarantee', { q, diff: curMode === 'level' ? 'l' + curLevel : curDiff });
+        track('first_loot_guarantee', { q, diff: modeKey() });
     } else {
         let roll = Math.random() * TOTAL_Q_WEIGHT - player.dropBuff * 0.5;
         if (roll < 0) roll = 0;
@@ -766,10 +833,11 @@ function handleTap(x, y, longPress) {
                             stepsLeft += Math.round(stepsTotal * REFILL_RATE);
                             refillPending = false;
                             toastMsg = { text: '行动力 +' + Math.round(stepsTotal * REFILL_RATE) + '，继续猎杀！', until: Date.now() + 1800 };
-                            track('refill', { diff: curMode === 'level' ? 'l' + curLevel : curDiff, n: refillUsed });
+                            track('refill', { diff: modeKey(), n: refillUsed });
                             savePlayer();
                         }, 'refill');
-                    } else if (b.key === 'settle') { refillPending = false; endGame(false); }
+                    } else if (b.key === 'share') { shareRevive(); }
+                    else if (b.key === 'settle') { refillPending = false; endGame(false); }
                     return;
                 }
             }
@@ -785,6 +853,9 @@ function handleTap(x, y, longPress) {
 function hudTap(x, y) {
     // 顶部返回按钮（v5.6.2 BUG-007：与 drawGame 同坐标，避开右上微信胶囊）
     if (x >= 8 && x <= 68 && y >= 66 && y <= 104) { scene = 'menu'; return; }
+    // v5.7.0 主动撤离（右上安全区，与绘制同坐标）
+    const cr = menuSafeRight();
+    if (x >= cr - 64 && x <= cr && y >= 66 && y <= 104) { cashOut(); return; }
     // 道具按钮区（v5.1.0 底部单个洞察符按钮）
     const bw = 64, sy = screenHeight - 104;
     const bx = (screenWidth - bw) / 2;
@@ -813,13 +884,13 @@ function useItem(idx) {
 // ==================== v5.2.0 分关卡好友榜 ====================
 function rankKeys() {
     const max = Math.max(1, Number(player.maxLevel) || 1, curMode === 'level' ? Number(curLevel) || 1 : 1);
-    const arr = [];
+    const arr = ['d' + dayKey()];   // v5.7.0 每日同盘榜置顶
     for (let i = 1; i <= max; i++) arr.push('l' + i);
     arr.push('easy', 'mid', 'hard');
     return arr.filter((k, i) => arr.indexOf(k) === i);
 }
 function openRank(key) {
-    let k = key || (curMode === 'level' ? 'l' + curLevel : CD().key);
+    let k = key || CD().key;
     if (rankKeys().indexOf(k) < 0) k = 'l1';
     rankLevelKey = k;
     scene = 'rank';
@@ -862,7 +933,7 @@ function drawRank() {
     ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
     ctx.fillText('好友榜 · 单局最佳带出', screenWidth / 2, 52);
     ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText('分组：' + rankLevelKey + '（同关同难度才可比）', screenWidth / 2, 86);
+    ctx.fillText('分组：' + (rankLevelKey.charAt(0) === 'd' ? '每日同盘 ' + rankLevelKey.slice(1) : rankLevelKey) + '（同关同难度才可比）', screenWidth / 2, 86);
     const x = 30, y = 116, w = screenWidth - 60, h = screenHeight - 300;
     ctx.fillStyle = '#0f1526'; rr(x, y, w, h, 10); ctx.fill();
     ctx.strokeStyle = '#2d2f44'; ctx.lineWidth = 2; rr(x, y, w, h, 10); ctx.stroke();
@@ -878,8 +949,8 @@ function drawRank() {
 
 // ==================== 菜单/结算按钮布局 ====================
 function menuButtons() {
-    const bw = 220, bh = 56, cx = screenWidth / 2;
-    const sy = 290;
+    const bw = 220, bh = 50, cx = screenWidth / 2;
+    const sy = 252;
     const btns = [];
     // 关卡主按钮（第1关教学 → 第2关陡坡 → 阶梯）
     const lv = levelCfg(player.level);
@@ -887,9 +958,14 @@ function menuButtons() {
         x: cx - bw / 2, y: sy, w: bw, h: bh, kind: 'level',
         label: '第 ' + player.level + ' 关 · ' + lv.name, sub: lv.desc
     });
+    // v5.7.0 每日同盘（全服同一 seed，每天换盘）
+    btns.push({
+        x: cx - bw / 2, y: sy + (bh + 10), w: bw, h: bh, kind: 'daily',
+        label: '每日猎场 · 今日同盘', sub: '9×9 · 行动力10 · 和好友比同题'
+    });
     // 自由挑战三档（v4.0.0 经典模式保留）
     DIFFICULTY.forEach((d, i) => btns.push({
-        x: cx - bw / 2, y: sy + (bh + 14) * (i + 1), w: bw, h: bh, kind: 'free', diff: i,
+        x: cx - bw / 2, y: sy + (bh + 10) * (i + 2), w: bw, h: bh, kind: 'free', diff: i,
         label: '自由 · ' + d.name, sub: d.desc
     }));
     return btns;
@@ -898,6 +974,7 @@ function menuTap(x, y) {
     for (const b of menuButtons()) {
         if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
             if (b.kind === 'level') startLevel(player.level);
+            else if (b.kind === 'daily') startDaily();
             else startGame(b.diff);
             return;
         }
@@ -925,7 +1002,7 @@ function dailyChest() {
 function resultTap(x, y) {
     for (const b of resultButtons()) {
         if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-            if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else startGame(curDiff); }
+            if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else if (curMode === 'daily') startDaily(); else startGame(curDiff); }
             else if (b.key === 'menu') scene = 'menu';
             else if (b.key === 'share') shareLoot();
             else if (b.key === 'double' && !doubleGoldUsed) {   // v5.6.1 BUG-006：点击判定校验已翻倍，防同帧连点双发
@@ -1213,6 +1290,8 @@ function drawGame() {
     ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56);
     ctx.textAlign = 'left'; ctx.fillStyle = '#ff7043'; ctx.font = 'bold 14px sans-serif';
     ctx.fillText('返回', 12, 84);   // v5.6.2 BUG-007：左上胶囊下方，hudTap 判定同坐标
+    ctx.textAlign = 'right'; ctx.fillStyle = '#66bb6a'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('撤离', menuSafeRight(), 84);   // v5.7.0 主动撤离：落袋为安 vs 再赌一格
     drawLootHud(d);
     // 棋盘
     const bx = 12, by = 220;
@@ -1326,7 +1405,10 @@ function resultButtons() {
     const mk = (key, label, y, primary) => ({ key, label, y, primary: !!primary, x: cx - bw / 2, w: bw, h: bh });
     const btns = [mk('again', '再玩一局', screenHeight / 2 + 118, true),
                   mk('menu', '返回村庄', screenHeight / 2 + 118 + bh + 12)];
-    if (runValue > 0 && player.shareCount < 3) btns.push(mk('share', '炫耀战利品', screenHeight / 2 + 118 + (bh + 12) * 2));
+    if (runValue > 0 && player.shareCount < 3) {
+        const challenge = (curMode === 'daily' || (curMode === 'level' && curLevel === 2));
+        btns.push(mk('share', challenge ? '发起同盘挑战' : '炫耀战利品', screenHeight / 2 + 118 + (bh + 12) * 2));
+    }
     if (gameOverWin && !doubleGoldUsed) btns.push(mk('double', '看广告 · 战利品翻倍', screenHeight / 2 + 118 + (bh + 12) * btns.length));
     return btns;
 }
@@ -1352,10 +1434,10 @@ function drawResult() {
     const panelBottom = rb.length ? rb[rb.length - 1].y + rb[rb.length - 1].h + 16 : screenHeight / 2 + 180;
     drawSlice9('panel_popup', screenWidth / 2 - 190, screenHeight / 2 - 200, 380, panelBottom - (screenHeight / 2 - 200), 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = gameOverWin ? '#ffc107' : '#e53935'; ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽', screenWidth / 2, screenHeight / 2 - 168);
+    ctx.fillStyle = outcome.cashout ? '#66bb6a' : (gameOverWin ? '#ffc107' : '#e53935'); ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(outcome.cashout ? '成功撤离！' : (gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽'), screenWidth / 2, screenHeight / 2 - 168);
     ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'level' ? '第' + curLevel + '关 ' : '') + CD().name, screenWidth / 2, screenHeight / 2 - 138);
+    ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'daily' ? '每日同盘 · ' : (curMode === 'level' ? '第' + curLevel + '关 ' : '')) + CD().name, screenWidth / 2, screenHeight / 2 - 138);
     if (!gameOverWin) {
         ctx.fillStyle = '#ffc107'; ctx.font = 'bold 14px sans-serif';
         ctx.fillText('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', screenWidth / 2, screenHeight / 2 - 116);
@@ -1369,7 +1451,13 @@ function drawResult() {
     if (runValue === 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('空手而归，下局再战', screenWidth / 2, ry - 10); }
     // 带出大数字（金额底板 B1 第二批：九宫格 12/12/12/12，横向拉伸容纳三块金额）
     drawSlice9('money_board', screenWidth / 2 - 140, screenHeight / 2 + 34, 280, 56, 12, 12, 12, 12);
-    if (gameOverWin) {
+    if (outcome.cashout) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#cfd8dc'; ctx.font = '15px sans-serif';
+        ctx.fillText('战利品全额落袋', screenWidth / 2, screenHeight / 2 + 42);
+        ctx.fillStyle = '#66bb6a'; ctx.font = 'bold 26px sans-serif';
+        ctx.fillText(fmtMoney(outcome.total), screenWidth / 2, screenHeight / 2 + 66);
+    } else if (gameOverWin) {
         // ×1.5 加成层级：小计 → 加成 → 总计
         const sub = runValue, tot = outcome.total;
         ctx.textAlign = 'center';
@@ -1398,7 +1486,7 @@ function drawResult() {
 }
 let shareBusy = false;
 // v5.6.2 BUG-008：离屏绘制 5:4 战利品成就图，避免微信默认截到 HUD/Toast
-function makeShareCard(val, lv, done) {
+function makeShareCard(val, lv, done, cardTitle) {
     if (!IS_WX || !wx.createCanvas) { done(''); return; }
     try {
         const off = wx.createCanvas();
@@ -1409,9 +1497,9 @@ function makeShareCard(val, lv, done) {
         c.strokeStyle = '#ffc107'; c.lineWidth = 4; c.strokeRect(16, 16, 468, 368);
         c.textAlign = 'center'; c.textBaseline = 'middle';
         c.fillStyle = '#ffc107'; c.font = 'bold 30px sans-serif';
-        c.fillText(gameOverWin ? '骷髅怪已清剿！' : '撤离战利品', 250, 62);
+        c.fillText(cardTitle || (outcome && outcome.cashout ? '成功撤离！' : (gameOverWin ? '骷髅怪已清剿！' : '撤离战利品')), 250, 62);
         c.fillStyle = '#b8c0cc'; c.font = '16px sans-serif';
-        c.fillText(curMode === 'level' ? ('第 ' + curLevel + ' 关 · ' + CD().name) : ('自由模式 · ' + CD().name), 250, 98);
+        c.fillText(curMode === 'daily' ? ('每日猎场 · ' + dayKey()) : (curMode === 'level' ? ('第 ' + curLevel + ' 关 · ' + CD().name) : ('自由模式 · ' + CD().name)), 250, 98);
         c.fillStyle = '#ffffff'; c.font = 'bold 44px sans-serif';
         c.fillText(fmtMoney(val), 250, 158);
         c.fillStyle = '#b8c0cc'; c.font = '15px sans-serif';
@@ -1436,6 +1524,33 @@ function makeShareCard(val, lv, done) {
         exportCard();
     } catch (e) { done(''); }
 }
+function shareRevive() {
+    if (!refillPending || shareReviveUsed || shareBusy) return;
+    shareBusy = true;
+    const gain = Math.max(6, Math.round(stepsTotal * REFILL_RATE));
+    const doReward = () => {
+        shareReviveUsed = true;
+        stepsLeft += gain;
+        refillPending = false;
+        toastMsg = { text: '好友助力 +' + gain + ' 行动力，继续猎杀！', until: Date.now() + 1800 };
+        track('share_revive', { diff: modeKey(), gap: totalSkulls - foundCount, run: runValue });
+        savePlayer();
+        shareBusy = false;
+    };
+    if (IS_WX && wx.shareAppMessage) {
+        const lv = modeKey();
+        const gap = totalSkulls - foundCount;
+        const query = 'src=share&from=revive&lv=' + lv + '&seed=' + (boardSeed || 0) + '&gap=' + gap + '&m=' + curMode;
+        const title = '我差' + gap + '只就清剿，帮我一把！同一盘挑战';
+        makeShareCard(runValue, lv, (imageUrl) => {
+            try { wx.shareAppMessage({ title, query, imageUrl: imageUrl || undefined }); } catch (e) {}
+            doReward();
+        }, '求助 · 差 ' + gap + ' 只');
+    } else {
+        showAdToast('[预览] 模拟分享求助');
+        doReward();
+    }
+}
 function shareLoot() {
     if (shareBusy) return;
     shareBusy = true;
@@ -1453,15 +1568,21 @@ function shareLoot() {
     };
     if (IS_WX && wx.shareAppMessage) {
         const val = outcome ? (gameOverWin ? outcome.total : Math.round(outcome.kept)) : runValue;
-        const lv = curMode === 'level' ? ('l' + curLevel) : curDiff;
-        const query = 'src=share&from=result&lv=' + lv + '&v=' + val;
-        const title = '我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ' + fmtMoney(val) + ' 战利品！来比比谁带得多';
+        const lv = curMode === 'daily' ? ('d' + dayKey()) : (curMode === 'level' ? ('l' + curLevel) : curDiff);
+        const gap = totalSkulls - foundCount;
+        const query = 'src=share&from=result&lv=' + lv + '&v=' + val + '&seed=' + (boardSeed || 0) + '&gap=' + gap + '&m=' + curMode;
+        const challenge = (curMode === 'daily' || (curMode === 'level' && curLevel === 2));
+        const title = challenge
+            ? (gap > 0
+                ? ('同一盘挑战：我差 ' + gap + ' 只，带出 ' + fmtMoney(val) + '，你能过吗？')
+                : ('同一盘挑战：我通关了，带出 ' + fmtMoney(val) + '，你能过吗？'))
+            : ('我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ' + fmtMoney(val) + ' 战利品！来比比谁带得多');
         makeShareCard(val, lv, (imageUrl) => {
             try { wx.shareAppMessage({ title, query, imageUrl: imageUrl || undefined }); } catch (e) {}
             onDone();
-            track('share', { slot: 'result', lv, v: val, query, img: imageUrl ? 1 : 0 });
+            track('share', { slot: 'result', lv, v: val, query, img: imageUrl ? 1 : 0, challenge: challenge ? 1 : 0 });
             shareBusy = false;
-        });
+        }, challenge ? (gap > 0 ? ('同盘挑战 · 差 ' + gap + ' 只') : '同盘挑战 · 已通关') : '');
     } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); shareBusy = false; }
 }
 function drawCodex() {
@@ -1506,15 +1627,15 @@ function drawToast() {
 function drawRefillPanel() {
     ctx.fillStyle = 'rgba(10,12,24,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     // B1 弹窗面板底板（补给弹层复用 panel_popup——参数表 4-4）
-    drawSlice9('panel_popup', screenWidth / 2 - 170, screenHeight / 2 - 120, 340, 290, 12, 12, 12, 12);
+    drawSlice9('panel_popup', screenWidth / 2 - 170, screenHeight / 2 - 146, 340, 350, 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ff5252'; ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 70);
+    ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 100);
     ctx.fillStyle = '#cfd8dc'; ctx.font = '14px sans-serif';
-    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, screenHeight / 2 - 36);
+    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, screenHeight / 2 - 64);
     if (refillUsed >= REFILL_MAX) {
         ctx.fillStyle = '#6b7099'; ctx.font = '12px sans-serif';
-        ctx.fillText('今日补给已用完', screenWidth / 2, screenHeight / 2 - 8);
+        ctx.fillText('今日补给已用完', screenWidth / 2, screenHeight / 2 - 34);
     }
     refillButtons().forEach(b => drawButton(b, !!b.primary));
 }
