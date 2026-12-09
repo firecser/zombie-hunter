@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.6.1',    developer: '郭晓宇',
+    version: '5.6.2',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -412,7 +412,7 @@ function ensureRewardedAd() {
         rewardedAd = wx.createRewardedVideoAd({ adUnitId: AD_UNIT_ID });
         rewardedAd.onError((err) => {
             console.error('激励视频广告加载/播放错误', err);
-            adOpen = false;
+            failAd('onError');   // v5.6.2 BUG-013：统一清 adCtx/adOpen/adStartAt，避免异常后状态残留
         });
         rewardedAd.onClose((res) => finishAd(res));
     } catch (e) { rewardedAd = null; }
@@ -423,6 +423,12 @@ function resumeAfterAd() {
     adOpen = false;
     lastAdEndAt = Date.now();
     adStartAt = 0;
+}
+function failAd(reason) {
+    const c = adCtx; adCtx = null;
+    if (c) track('ad_result', { slot: c.slot, ok: 0, ms: Date.now() - adStartAt, reason: reason || 'fail' });
+    showAdToast('广告加载失败，请重试');
+    resumeAfterAd();
 }
 function finishAd(res) {
     const c = adCtx; adCtx = null;
@@ -440,7 +446,7 @@ function checkAdWatchdog() {
     const slot = (adCtx && adCtx.slot) || 'unknown';
     console.warn('[ad-watchdog] 强制恢复 slot=' + slot + ' ms=' + ms);
     track('ad_result', { slot, ok: 0, ms });
-    adCtx = null; showAdToast('广告加载失败，请重试'); resumeAfterAd();
+    adCtx = null; failAd('watchdog');
     return true;
 }
 function showRewardedAd(onReward, slot) {
@@ -571,7 +577,10 @@ function startCore(d) {
     computeCellSize();
 }
 function openCell(r, c) {
-    if (scene !== 'game' || gameOverWin || refillPending) return;
+    if (scene !== 'game' || gameOverWin || refillPending) {
+        trackTapDiag({ phase: 'open_block', reason: scene !== 'game' ? 'scene' : (gameOverWin ? 'win' : 'refill') });
+        return;
+    }
     const cell = board[r][c];
     if (cell.open || cell.flag) return;
     if (firstClick) { placeMines(r, c); firstClick = false; }
@@ -723,6 +732,10 @@ function grantLoot(item, q, value, r, c) {
 }
 
 // ==================== 输入 ====================
+function trackTapDiag(payload) {
+    const recent = lastAdEndAt && (Date.now() - lastAdEndAt < 15000);
+    if (scene === 'game' && (adOpen || recent)) track('tap_diag', payload);   // v5.6.2 BUG-013：仅广告中/结束后15秒采样，避免全量噪声
+}
 function cellAt(x, y) {
     const d = CD();
     const bx = 12, by = 220;
@@ -742,6 +755,7 @@ function handleTap(x, y, longPress) {
         return;
     }
     if (scene === 'game') {
+        trackTapDiag({ phase: 'enter', x: Math.round(x), y: Math.round(y), rp: refillPending ? 1 : 0, gw: gameOverWin ? 1 : 0, ao: adOpen ? 1 : 0 });
         // 行动力耗尽面板：只响应面板按钮
         if (refillPending) {
             for (const b of refillButtons()) {
@@ -762,14 +776,15 @@ function handleTap(x, y, longPress) {
             return;
         }
         const cell = cellAt(x, y);
+        trackTapDiag({ phase: 'cell', hit: cell ? 1 : 0, r: cell ? cell.r : -1, c: cell ? cell.c : -1 });
         if (!cell) { hudTap(x, y); return; }
         if (longPress) toggleFlag(cell.r, cell.c);
         else openCell(cell.r, cell.c);
     }
 }
 function hudTap(x, y) {
-    // 顶部返回按钮
-    if (x > screenWidth - 90 && y < 60) { scene = 'menu'; return; }
+    // 顶部返回按钮（v5.6.2 BUG-007：与 drawGame 同坐标，避开右上微信胶囊）
+    if (x >= 8 && x <= 68 && y >= 66 && y <= 104) { scene = 'menu'; return; }
     // 道具按钮区（v5.1.0 底部单个洞察符按钮）
     const bw = 64, sy = screenHeight - 104;
     const bx = (screenWidth - bw) / 2;
@@ -1154,6 +1169,12 @@ function drawItemFx(x, y, s, scale, f) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(fmtMoney(f.value), bx - R - 2, by - R - 2);
 }
+let menuButtonRect = null;
+function menuSafeRight() {
+    if (!IS_WX || !wx.getMenuButtonBoundingClientRect) return screenWidth - 12;
+    if (!menuButtonRect) { try { menuButtonRect = wx.getMenuButtonBoundingClientRect(); } catch (e) { menuButtonRect = null; } }
+    return menuButtonRect ? Math.max(160, menuButtonRect.left - 12) : screenWidth - 12;
+}
 function drawMenu() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1167,8 +1188,8 @@ function drawMenu() {
     ctx.textAlign = 'left'; ctx.font = 'bold 15px sans-serif';
     ctx.fillStyle = '#ffc107'; ctx.fillText('金币 ' + player.coins, 20, 34);
     ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻石 ' + player.gems, 20, 58);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText('幸运+' + player.dropBuff + '%', screenWidth - 20, 34);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
+    ctx.fillText('幸运+' + player.dropBuff + '%', 20, 82);   // v5.6.2 BUG-010：移离右上胶囊区
     // 底部按钮（v5.2.0：中间新增好友榜）
     const by = screenHeight - 150;
     drawButton({ x: 14, y: by, w: 100, h: 44, label: '图鉴' }, false);
@@ -1182,14 +1203,16 @@ function drawGame() {
     const d = CD();
     // HUD
     ctx.fillStyle = '#ffc107'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = 'bold 16px sans-serif';
-    ctx.fillText('金币 ' + player.coins, 12, 30);
-    ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻 ' + player.gems, 130, 30);
+    const coinText = '金币 ' + player.coins;
+    ctx.fillText(coinText, 12, 30);
+    ctx.fillStyle = '#4fc3f7';
+    ctx.fillText('钻 ' + player.gems, 12 + ctx.measureText(coinText).width + 18, 30);   // v5.6.2 BUG-010：随金币宽度动态避让
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('骷髅怪 ' + foundCount + '/' + totalSkulls, screenWidth - 12, 30);
+    ctx.fillText('骷髅怪 ' + foundCount + '/' + totalSkulls, menuSafeRight(), 30);   // v5.6.2 BUG-010：右界避让微信胶囊
     ctx.textAlign = 'center'; ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
     ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#ff7043'; ctx.font = '14px sans-serif';
-    ctx.fillText('返回', screenWidth - 16, 84);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ff7043'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('返回', 12, 84);   // v5.6.2 BUG-007：左上胶囊下方，hudTap 判定同坐标
     drawLootHud(d);
     // 棋盘
     const bx = 12, by = 220;
@@ -1251,6 +1274,9 @@ function drawGame() {
 function elapsedNow() { return scene === 'game' ? (Date.now() - gameStartAt) / 1000 : elapsed; }
 
 // 局内战利品 HUD：背包总价 + 行动力条 + 撤离保底条（规则全靠视觉传达：杀得越多→保底越绿；走得越多→行动力越红）
+function guaranteeColor(rate) {
+    return rate <= 0.33 ? '#ff5252' : (rate <= 0.66 ? '#ffc107' : '#66bb6a');   // v5.6.2 BUG-009：与 bar_guarantee_r/y/g 同档
+}
 function drawLootHud(d) {
     const tut = (curMode === 'level' && curLevel === 1);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -1258,9 +1284,9 @@ function drawLootHud(d) {
     ctx.fillText('战利品 ' + fmtMoney(runValue), 12, 106);
     ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
     ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ' + fmtMoney(runValue)).width + 18, 108);
-    // 保底比例数字（右侧，颜色随击杀进度红→绿）
+    // 保底比例数字（右侧，颜色与下方三档条同口径：≤33%红 / 33–66%黄 / >66%绿）
     const rate = tut ? 1 : keepRateNow();
-    const rc = 'hsl(' + Math.round(rate * 120) + ',75%,55%)';
+    const rc = guaranteeColor(rate);
     ctx.textAlign = 'right'; ctx.fillStyle = rc; ctx.font = 'bold 15px sans-serif';
     ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 106);
     // 行动力条（B1 切图：track 槽逻辑高 16 含上下 4px 透明延伸区，可见内容带 y+4..y+12；填充须对齐内容带——参数表 4-2）
@@ -1317,9 +1343,9 @@ function drawItemRow(it, x, y) {
     }
 }
 function drawResult() {
-    drawGame();
-    ctx.fillStyle = 'rgba(10,12,24,0.88)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
-    // 踩雷的骷髅形象在遮罩之上补绘（失败瞬间的信息不能被遮罩吞掉）
+    // v5.6.2 BUG-011：结算页独立不透明底，不再透出 game HUD/棋盘
+    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    // 踩雷的骷髅形象在底板之上补绘（失败瞬间的信息不能被吞掉）
     if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
     // B1 面板底板（结算复用 panel_popup——参数表 4-4），底边随按钮栈长度动态伸展
     const rb = resultButtons();
@@ -1370,7 +1396,49 @@ function drawResult() {
     }
     resultButtons().forEach(b => drawButton(b, !!b.primary));
 }
+let shareBusy = false;
+// v5.6.2 BUG-008：离屏绘制 5:4 战利品成就图，避免微信默认截到 HUD/Toast
+function makeShareCard(val, lv, done) {
+    if (!IS_WX || !wx.createCanvas) { done(''); return; }
+    try {
+        const off = wx.createCanvas();
+        off.width = 500; off.height = 400;
+        const c = off.getContext('2d');
+        c.fillStyle = '#1a1c2c'; c.fillRect(0, 0, 500, 400);
+        c.fillStyle = '#16213e'; c.fillRect(16, 16, 468, 368);
+        c.strokeStyle = '#ffc107'; c.lineWidth = 4; c.strokeRect(16, 16, 468, 368);
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillStyle = '#ffc107'; c.font = 'bold 30px sans-serif';
+        c.fillText(gameOverWin ? '骷髅怪已清剿！' : '撤离战利品', 250, 62);
+        c.fillStyle = '#b8c0cc'; c.font = '16px sans-serif';
+        c.fillText(curMode === 'level' ? ('第 ' + curLevel + ' 关 · ' + CD().name) : ('自由模式 · ' + CD().name), 250, 98);
+        c.fillStyle = '#ffffff'; c.font = 'bold 44px sans-serif';
+        c.fillText(fmtMoney(val), 250, 158);
+        c.fillStyle = '#b8c0cc'; c.font = '15px sans-serif';
+        c.fillText('本次带出战利品', 250, 198);
+        const top = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 3);
+        let y = 244;
+        for (const it of top) {
+            c.textAlign = 'left'; c.fillStyle = QUALITY[it.q].color; c.font = 'bold 18px sans-serif';
+            c.fillText(it.name, 70, y);
+            c.textAlign = 'right'; c.fillStyle = '#cfd8dc'; c.font = '18px sans-serif';
+            c.fillText(fmtMoney(it.value), 430, y);
+            y += 38;
+        }
+        c.textAlign = 'center'; c.fillStyle = '#6b7099'; c.font = '14px sans-serif';
+        c.fillText('来新手村比比谁带得多', 250, 366);
+        const exportCard = () => {
+            if (off.toTempFilePath) {
+                off.toTempFilePath({ x: 0, y: 0, width: 500, height: 400, destWidth: 500, destHeight: 400, fileType: 'png',
+                    success: (r) => done(r.tempFilePath || ''), fail: () => done('') });
+            } else done('');
+        };
+        exportCard();
+    } catch (e) { done(''); }
+}
 function shareLoot() {
+    if (shareBusy) return;
+    shareBusy = true;
     const today = new Date().toDateString();
     if (player.shareDate !== today) { player.shareDate = today; player.shareCount = 0; }
     const rewarded = player.shareCount < 3;
@@ -1387,10 +1455,14 @@ function shareLoot() {
         const val = outcome ? (gameOverWin ? outcome.total : Math.round(outcome.kept)) : runValue;
         const lv = curMode === 'level' ? ('l' + curLevel) : curDiff;
         const query = 'src=share&from=result&lv=' + lv + '&v=' + val;
-        try { wx.shareAppMessage({ title: '我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ' + fmtMoney(val) + ' 战利品！来比比谁带得多', query }); } catch (e) {}
-        onDone();
-        track('share', { slot: 'result', lv, v: val, query });
-    } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); }
+        const title = '我在' + (curMode === 'level' ? '第' + curLevel + '关' : '新手村') + '带出了 ' + fmtMoney(val) + ' 战利品！来比比谁带得多';
+        makeShareCard(val, lv, (imageUrl) => {
+            try { wx.shareAppMessage({ title, query, imageUrl: imageUrl || undefined }); } catch (e) {}
+            onDone();
+            track('share', { slot: 'result', lv, v: val, query, img: imageUrl ? 1 : 0 });
+            shareBusy = false;
+        });
+    } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); shareBusy = false; }
 }
 function drawCodex() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
@@ -1481,6 +1553,7 @@ if (IS_WX) {
         handleTap(t.clientX, t.clientY, longPress);
         touchStart = null;
     });
+    if (wx.onTouchCancel) wx.onTouchCancel(() => { touchStart = null; pressedLabel = null; });
 } else {
     canvas.addEventListener('mousedown', (e) => { const r = canvas.getBoundingClientRect(); touchStart = { x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now() }; pressedLabel = (hitUiButton(e.clientX - r.left, e.clientY - r.top) || {}).label || null; });
     canvas.addEventListener('mouseup', (e) => {
