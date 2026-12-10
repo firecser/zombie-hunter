@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.0',    developer: '郭晓宇',
+    version: '5.7.1',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -212,6 +212,14 @@ function fmtMoney(v) {
 // 行动力补给（广告点位，自愿）：补 40% 预算，每局限 2 次；不看广告也能结算带出
 const REFILL_RATE = 0.40;
 const REFILL_MAX = 2;
+const REFILL_AD_L2 = 2;       // 数值专家 §14.3：第2关广告固定 +2（+40%=+4 会把39%抬到95%）
+const REFILL_SHARE_L2 = 1;    // 第2关分享求助 +1
+const CASHOUT_MIN_KILLS = 0;  // 撤离软刹车预置：默认关闭，超限时改 3 即生效
+const CASHOUT_FEE = 0;        // 撤离手续费预置：默认 0，超限时改 0.05 即生效
+function isL2Mode() { return curMode === 'level' && curLevel === 2; }
+function refillAdGain() { return isL2Mode() ? REFILL_AD_L2 : Math.max(1, Math.round(stepsTotal * REFILL_RATE)); }
+function refillShareGain() { return isL2Mode() ? REFILL_SHARE_L2 : Math.max(6, Math.round(stepsTotal * REFILL_RATE)); }
+function refillAdMax() { return isL2Mode() ? 1 : REFILL_MAX; }
 
 // 六品质（参考三角洲价格体系：品质间价值差异巨大）
 const QUALITY = [
@@ -266,17 +274,25 @@ function hashSeed(str) {
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
 }
-const DAILY_SEEDS = [1894, 366, 2341, 3763, 3720, 681, 951, 2673, 3648, 94, 2687, 2614, 1761, 3102, 166, 358, 3575, 2270, 1411, 533, 632, 2495, 2271, 3928, 3852, 3073, 141, 2541, 1332, 1448];
+// 数值专家 §14.2 最终 30 seed（solverCost 9-11，推理70%通过 28-37%）；budget=clamp(cost+1,10,11)
+const DAILY_SEED_TABLE = [
+    { seed: 2014, cost: 11 }, { seed: 1177, cost: 11 }, { seed: 75, cost: 11 }, { seed: 3165, cost: 11 }, { seed: 3040, cost: 11 },
+    { seed: 951, cost: 10 }, { seed: 3648, cost: 10 }, { seed: 2778, cost: 11 }, { seed: 3626, cost: 11 }, { seed: 3546, cost: 11 },
+    { seed: 1468, cost: 9 }, { seed: 992, cost: 11 }, { seed: 1239, cost: 11 }, { seed: 1513, cost: 11 }, { seed: 166, cost: 9 },
+    { seed: 1411, cost: 9 }, { seed: 207, cost: 11 }, { seed: 2086, cost: 11 }, { seed: 1337, cost: 11 }, { seed: 1332, cost: 9 },
+    { seed: 3424, cost: 11 }, { seed: 2203, cost: 11 }, { seed: 594, cost: 11 }, { seed: 3765, cost: 10 }, { seed: 2843, cost: 10 },
+    { seed: 246, cost: 9 }, { seed: 1328, cost: 11 }, { seed: 2715, cost: 10 }, { seed: 424, cost: 11 }, { seed: 3562, cost: 9 }
+];
 const DAILY_CFG = { name: '每日猎场', cols: 9, rows: 9, mines: 10, steps: 10 };
 let boardSeed = 0;          // 0 = 随机盘；非0 = 固定盘（每日/第2关）
 function dayKey() {
     const d = new Date();
     return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
 }
-function dailySeed() {
+function dailyPick() {
     const k = dayKey();
-    const idx = Math.abs(hashSeed('daily-' + k)) % DAILY_SEEDS.length;
-    return DAILY_SEEDS[idx];
+    const idx = Math.abs(hashSeed('daily-' + k)) % DAILY_SEED_TABLE.length;
+    return DAILY_SEED_TABLE[idx];
 }
 function modeKey() {
     if (curMode === 'daily') return 'd' + dayKey();
@@ -604,7 +620,9 @@ function startLevel(n) {        // 关卡模式入口
 function startDaily() {         // v5.7.0 每日同盘：全服同一 seed，9×9·10，预算10
     curMode = 'daily'; curLevel = 0; curDiff = 0;
     const k = dayKey();
-    LVL = Object.assign({}, DAILY_CFG, { key: 'd' + k, seed: dailySeed(), desc: '9×9 · 10只骷髅 · 行动力10 · 今日同一盘' });
+    const pick = dailyPick();
+    const budget = Math.max(10, Math.min(11, pick.cost + 1));   // 数值专家 §14.2：按盘定预算，避免固定10的3%-72%跨度
+    LVL = Object.assign({}, DAILY_CFG, { key: 'd' + k, seed: pick.seed, steps: budget, desc: '9×9 · 10只骷髅 · 行动力' + budget + ' · 今日同一盘' });
     startCore(LVL);
 }
 function startCore(d) {
@@ -681,25 +699,27 @@ function keepRateNow() {
 // 行动力耗尽面板：补给（广告，自愿）或结算带出
 function refillButtons() {
     const bw = 220, bh = 50, cx = screenWidth / 2;
-    const gain = Math.max(6, Math.round(stepsTotal * REFILL_RATE));
+    const adGain = refillAdGain(), shareGain = refillShareGain();
     const btns = [];
-    if (refillUsed < REFILL_MAX) btns.push({ key: 'refill', label: '看广告 · 行动力+' + gain, primary: true, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 });
-    if (!shareReviveUsed) btns.push({ key: 'share', label: '分享求助 · 行动力+' + gain, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
+    // 数值专家 §14.3 判定 B：广告/分享互斥，各 1 次（第2关广告+2/分享+1；其他盘广告40%/分享max(6,40%)）
+    if (refillUsed < refillAdMax() && !shareReviveUsed) btns.push({ key: 'refill', label: '看广告 · 行动力+' + adGain, primary: true, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 });
+    if (!shareReviveUsed && refillUsed === 0) btns.push({ key: 'share', label: '分享求助 · 行动力+' + shareGain, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
     btns.push({ key: 'settle', label: '结算带出', x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
     return btns;
 }
-function endGame(win, cashout) {
+function endGame(win, cashout, fee) {
     scene = 'result'; gameOverWin = win || !!cashout;
     elapsed = Math.floor((Date.now() - gameStartAt) / 1000);
-    outcome = { kept: 0, lost: 0, rate: 1, bonus: 0, total: 0, chest: '', newBest: false, cashout: !!cashout };
+    outcome = { kept: 0, lost: 0, rate: 1, bonus: 0, total: 0, chest: '', newBest: false, cashout: !!cashout, fee: fee || 0 };
     const bk = CD().key;
     if (cashout) {
         // v5.7.0 主动撤离：战利品 100% 落袋，无 ×1.5 通关加成；不解锁关卡、不发宝箱
         AudioFX.win();
-        outcome.total = runValue;
-        outcome.kept = runValue;
+        const net = Math.max(0, runValue - (fee || 0));
+        outcome.total = net;
+        outcome.kept = net;
         outcome.rate = 1;
-        player.coins += runValue;
+        player.coins += net;
     } else if (win) {
         AudioFX.win();
         // 通关带出：总价 ×1.5
@@ -750,15 +770,17 @@ function endGame(win, cashout) {
             wx.setUserCloudStorage({ kvList: [{ key: 'bestValue_' + bk, value: String(finalVal) }] });
         }
     } catch (e) {}
-    track('game_end', { diff: modeKey(), win: win ? 1 : 0, cashout: cashout ? 1 : 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
+    track('game_end', { diff: modeKey(), win: win ? 1 : 0, cashout: cashout ? 1 : 0, fee: outcome.fee || 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
     if (!win && !cashout) track('near_miss', { kv: 2, diff: modeKey(), remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) }); // kv=2: v5.6.0 方案C口径（此前 kv 缺省=1：最贵必保口径），跨版本对比须分桶
 }
 function cashOut() {
     if (scene !== 'game' || gameOverWin || refillPending || cashOutUsed) return;
     if (runValue <= 0) { toastMsg = { text: '还没有战利品，先猎杀一只骷髅怪', until: Date.now() + 1600 }; return; }
+    if (CASHOUT_MIN_KILLS > 0 && foundCount < CASHOUT_MIN_KILLS) { toastMsg = { text: '击杀 ' + CASHOUT_MIN_KILLS + ' 只后才能撤离', until: Date.now() + 1700 }; return; }
     cashOutUsed = true;
-    track('cashout', { diff: modeKey(), run: runValue, found: foundCount, steps: stepsLeft });
-    endGame(true, true);
+    const fee = CASHOUT_FEE > 0 ? Math.round(runValue * CASHOUT_FEE) : 0;
+    track('cashout', { diff: modeKey(), run: runValue, found: foundCount, steps: stepsLeft, fee, min_kills: CASHOUT_MIN_KILLS });
+    endGame(true, true, fee);
 }
 const ITEM_NAME = { hint: '洞察符' };
 
@@ -830,9 +852,10 @@ function handleTap(x, y, longPress) {
                     if (b.key === 'refill') {
                         showRewardedAd(() => {
                             refillUsed++;
-                            stepsLeft += Math.round(stepsTotal * REFILL_RATE);
+                            const gain = refillAdGain();
+                            stepsLeft += gain;
                             refillPending = false;
-                            toastMsg = { text: '行动力 +' + Math.round(stepsTotal * REFILL_RATE) + '，继续猎杀！', until: Date.now() + 1800 };
+                            toastMsg = { text: '行动力 +' + gain + '，继续猎杀！', until: Date.now() + 1800 };
                             track('refill', { diff: modeKey(), n: refillUsed });
                             savePlayer();
                         }, 'refill');
@@ -1459,6 +1482,7 @@ function drawResult() {
         ctx.fillText('战利品全额落袋', screenWidth / 2, screenHeight / 2 + 42);
         ctx.fillStyle = '#66bb6a'; ctx.font = 'bold 26px sans-serif';
         ctx.fillText(fmtMoney(outcome.total), screenWidth / 2, screenHeight / 2 + 66);
+        if (outcome.fee > 0) { ctx.fillStyle = '#6b7099'; ctx.font = '12px sans-serif'; ctx.fillText('撤离手续费 ' + fmtMoney(outcome.fee), screenWidth / 2, screenHeight / 2 + 86); }
     } else if (gameOverWin) {
         // ×1.5 加成层级：小计 → 加成 → 总计
         const sub = runValue, tot = outcome.total;
@@ -1527,9 +1551,9 @@ function makeShareCard(val, lv, done, cardTitle) {
     } catch (e) { done(''); }
 }
 function shareRevive() {
-    if (!refillPending || shareReviveUsed || shareBusy) return;
+    if (!refillPending || shareReviveUsed || shareBusy || refillUsed > 0) return;   // §14.3 互斥：本局已看广告则不可分享求助
     shareBusy = true;
-    const gain = Math.max(6, Math.round(stepsTotal * REFILL_RATE));
+    const gain = refillShareGain();
     const doReward = () => {
         shareReviveUsed = true;
         stepsLeft += gain;
