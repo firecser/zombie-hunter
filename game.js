@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.3',    developer: '郭晓宇',
+    version: '5.7.4',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -587,18 +587,25 @@ function weakSolvable(safeR, safeC) {
 function placeMines(safeR, safeC) {
     const d = CD();
     const rnd = boardSeed ? mulberry32(boardSeed) : Math.random;   // v5.7.0：固定盘用种子 RNG，随机盘保持 Math.random
-    for (let attempt = 0; attempt < 500; attempt++) {
-        let placed = 0;
-        while (placed < d.mines) {
+    const scatter = () => {
+        let placed = 0, guard = 0;
+        while (placed < d.mines && guard++ < 100000) {
             const r = (rnd() * d.rows) | 0, c = (rnd() * d.cols) | 0;
             if (board[r][c].mine) continue;
             if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue; // 首击保护：3×3 无骷髅
             board[r][c].mine = true; placed++;
         }
         computeAdj();
+    };
+    for (let attempt = 0; attempt < 500; attempt++) {
+        scatter();
         if (weakSolvable(safeR, safeC)) return;
         for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) { board[r][c].mine = false; board[r][c].adj = 0; }
     }
+    // v5.7.4 BUG-013：500 次弱可解全失败时，接受最后一块“需猜”的棋盘，绝不留下空盘
+    // （旧逻辑循环结束后棋盘被重置为空，首击 flood 会翻开整盘且无骷髅，真机表现为“点一下全开变空白”）
+    scatter();
+    track('mine_fallback', { diff: modeKey(), mines: d.mines });
 }
 function computeCellSize() {
     const d = CD();
@@ -821,9 +828,10 @@ function grantLoot(item, q, value, r, c) {
 }
 
 // ==================== 输入 ====================
-function trackTapDiag(payload) {
+const TAP_DIAG_ALWAYS = true;   // v5.7.4 BUG-013 诊断版：始终采样（真机复现后读 track 环）；定位后改回 false
+function trackTapDiag(payload, force) {
     const recent = lastAdEndAt && (Date.now() - lastAdEndAt < 15000);
-    if (scene === 'game' && (adOpen || recent)) track('tap_diag', payload);   // v5.6.2 BUG-013：仅广告中/结束后15秒采样，避免全量噪声
+    if ((scene === 'game' || force) && (TAP_DIAG_ALWAYS || adOpen || recent)) track('tap_diag', payload);
 }
 function cellAt(x, y) {
     const d = CD();
@@ -844,7 +852,7 @@ function handleTap(x, y, longPress) {
         return;
     }
     if (scene === 'game') {
-        trackTapDiag({ phase: 'enter', x: Math.round(x), y: Math.round(y), rp: refillPending ? 1 : 0, gw: gameOverWin ? 1 : 0, ao: adOpen ? 1 : 0 });
+        trackTapDiag({ phase: 'enter', x: Math.round(x), y: Math.round(y), rp: refillPending ? 1 : 0, gw: gameOverWin ? 1 : 0, ao: adOpen ? 1 : 0, open: openedCount, found: foundCount, steps: stepsLeft, fc: firstClick ? 1 : 0, seed: boardSeed });
         // 行动力耗尽面板：只响应面板按钮
         if (refillPending) {
             for (const b of refillButtons()) {
@@ -870,7 +878,11 @@ function handleTap(x, y, longPress) {
         trackTapDiag({ phase: 'cell', hit: cell ? 1 : 0, r: cell ? cell.r : -1, c: cell ? cell.c : -1 });
         if (!cell) { hudTap(x, y); return; }
         if (longPress) toggleFlag(cell.r, cell.c);
-        else openCell(cell.r, cell.c);
+        else {
+            openCell(cell.r, cell.c);
+            // v5.7.4 BUG-013 诊断：记录点击后的棋盘状态（区分“点不动”与“翻开空白”）
+            trackTapDiag({ phase: 'after', r: cell.r, c: cell.c, open: openedCount, found: foundCount, steps: stepsLeft, cellOpen: board[cell.r][cell.c].open ? 1 : 0, killed: board[cell.r][cell.c].killed ? 1 : 0 }, true);
+        }
     }
 }
 function hudTap(x, y) {
