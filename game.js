@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.1',    developer: '郭晓宇',
+    version: '5.7.2',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -212,14 +212,14 @@ function fmtMoney(v) {
 // 行动力补给（广告点位，自愿）：补 40% 预算，每局限 2 次；不看广告也能结算带出
 const REFILL_RATE = 0.40;
 const REFILL_MAX = 2;
-const REFILL_AD_L2 = 2;       // 数值专家 §14.3：第2关广告固定 +2（+40%=+4 会把39%抬到95%）
-const REFILL_SHARE_L2 = 1;    // 第2关分享求助 +1
+const REFILL_AD_SMALL = 2;    // v5.7.2 数值专家§17：小盘(预算≤12)广告 +2；+40%=+4 会把39%抬到95%
+const REFILL_SHARE_SMALL = 1; // 小盘(预算≤12)分享求助 +1
 const CASHOUT_MIN_KILLS = 0;  // 撤离软刹车预置：默认关闭，超限时改 3 即生效
 const CASHOUT_FEE = 0;        // 撤离手续费预置：默认 0，超限时改 0.05 即生效
-function isL2Mode() { return curMode === 'level' && curLevel === 2; }
-function refillAdGain() { return isL2Mode() ? REFILL_AD_L2 : Math.max(1, Math.round(stepsTotal * REFILL_RATE)); }
-function refillShareGain() { return isL2Mode() ? REFILL_SHARE_L2 : Math.max(6, Math.round(stepsTotal * REFILL_RATE)); }
-function refillAdMax() { return isL2Mode() ? 1 : REFILL_MAX; }
+function isSmallPot() { return stepsTotal <= 12; }   // 第2关10/每日10-11；自由≥20、第3关38+不触发
+function refillAdGain() { return isSmallPot() ? REFILL_AD_SMALL : Math.max(1, Math.round(stepsTotal * REFILL_RATE)); }
+function refillShareGain() { return isSmallPot() ? REFILL_SHARE_SMALL : Math.max(6, Math.round(stepsTotal * REFILL_RATE)); }
+function refillAdMax() { return isSmallPot() ? 1 : REFILL_MAX; }
 
 // 六品质（参考三角洲价格体系：品质间价值差异巨大）
 const QUALITY = [
