@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.2',    developer: '郭晓宇',
+    version: '5.7.3',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -185,8 +185,8 @@ function safeSet(key, val) {
 }
 
 // ==================== 数值配置 ====================
-// 行动力预算公式：round(骷髅数×3.2 + 格数×0.1)——来源：完美玩家solver模拟 p95×1.10 陡坡紧预算
-// 实测校准：9×9/10→38(公式40)、12×12/24→93(公式91)、16×16/50→190(公式186)，教学关12(完美5步,超宽裕必过)
+// 行动力预算公式：max(20, round(骷髅数×2.2 − 5))——数值§10 A，耗尽率8-15%，下限20保证广告可救回
+// 校准：9×9/10→17→下限20、12×12/24→48、16×16/50→105、16×16/58→123；教学关固定14不耗力
 function stepsBudget(mines, cols, rows) { return Math.max(20, Math.round(mines * 2.2 - 5)); }   // v5.7.0 方案C/数值§10 A：耗尽率 8-15%，20 为广告可救回下限
 
 const DIFFICULTY = [
@@ -1434,7 +1434,7 @@ function resultButtons() {
         const challenge = (curMode === 'daily' || (curMode === 'level' && curLevel === 2));
         btns.push(mk('share', challenge ? '发起同盘挑战' : '炫耀战利品', screenHeight / 2 + 118 + (bh + 12) * 2));
     }
-    if (gameOverWin && !doubleGoldUsed) btns.push(mk('double', '看广告 · 战利品翻倍', screenHeight / 2 + 118 + (bh + 12) * btns.length));
+    if (gameOverWin && !(outcome && outcome.cashout) && !doubleGoldUsed) btns.push(mk('double', '看广告 · 战利品翻倍', screenHeight / 2 + 118 + (bh + 12) * btns.length));   // v5.7.3 数值§21.1：撤离局不出翻倍（D-Q3 仅胜利局；防撤离2.0W>冒险）
     return btns;
 }
 function drawItemRow(it, x, y) {
