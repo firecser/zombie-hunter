@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.4',    developer: '郭晓宇',
+    version: '5.7.5',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -186,7 +186,7 @@ function safeSet(key, val) {
 
 // ==================== 数值配置 ====================
 // 行动力预算公式：max(20, round(骷髅数×2.2 − 5))——数值§10 A，耗尽率8-15%，下限20保证广告可救回
-// 校准：9×9/10→17→下限20、12×12/24→48、16×16/50→105、16×16/58→123；教学关固定14不耗力
+// 校准：9×9/10→17→下限20、12×12/24→48、16×16/50→105、16×16/54→114（上限54，v5.7.5；旧58→123仅作公式校准点）；教学关固定14不耗力
 function stepsBudget(mines, cols, rows) { return Math.max(20, Math.round(mines * 2.2 - 5)); }   // v5.7.0 方案C/数值§10 A：耗尽率 8-15%，20 为广告可救回下限
 
 const DIFFICULTY = [
@@ -314,7 +314,8 @@ const LADDER = [
 function levelCfg(n) {
     let name, cols, rows, mines;
     if (n <= LADDER.length - 1) { const L = LADDER[n]; name = L.name; cols = L.cols; rows = L.rows; mines = L.mines; }
-    else { name = '无尽墓地'; cols = 16; rows = 16; mines = Math.min(58, 50 + (n - 4) * 2); }
+    // v5.7.5 数值§25/§26 拍板 A：上限 58→54。58 雷 fallback 62.5%（no-guess 守不住），54 雷 fallback 4.2%、首次盲猜 20→31 步；骷髅 -4、预算 114。54 雷恒定，后续难度用非雷数杠杆推进。
+    else { name = '无尽墓地'; cols = 16; rows = 16; mines = Math.min(54, 50 + (n - 4) * 2); }
     const steps = (n === 1) ? 14 : (n === 2 ? 10 : (n === 3 ? 38 : (n === 4 ? 88 : stepsBudget(mines, cols, rows))));
     const desc = n === 1 ? cols + '×' + rows + ' · ' + mines + '只骷髅 · 踩空不耗力'
                          : cols + '×' + rows + ' · ' + mines + '只骷髅 · 行动力' + steps;
