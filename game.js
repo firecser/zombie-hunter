@@ -39,6 +39,29 @@ function resizeCanvas() {
 resizeCanvas();
 if (!IS_WX && typeof window !== 'undefined') window.addEventListener('resize', resizeCanvas);
 
+// ==================== v5.8.0 U10：顶部安全区（刘海/状态栏/胶囊不得压住第一行读数）====================
+// 依据：QA §44.1 U10 —— 全文件无 statusBarHeight/safeArea 读取，顶部 y=30/56/84/106 全为固定值，
+// 真机（黑鲨5pro 2400×1080，状态栏+胶囊高约 88px）把「金币/钻石/骷髅怪」整行遮住，玩家算不清还能撑几步。
+// 取「状态栏高 + 12」与「胶囊底 + 8」的较大值；浏览器/取不到时回落到旧基线 30（HUD_DY=0，行为不变）。
+// 上限 96：极端机型（折叠屏/异形屏）也不允许把棋盘挤没。
+function hudTopInset() {
+    let top = 30;
+    if (IS_WX) {
+        try {
+            const wi = (wx.getWindowInfo ? wx.getWindowInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null));
+            const sb = (wi && wi.statusBarHeight) || 0;
+            if (sb > 0) top = Math.max(top, sb + 12);
+        } catch (e) { }
+        try {
+            const r = wx.getMenuButtonBoundingClientRect();
+            if (r && r.bottom > 0) top = Math.max(top, r.bottom + 8);
+        } catch (e) { }
+    }
+    return Math.min(top, 96);
+}
+const HUD_TOP = hudTopInset();
+const HUD_DY = HUD_TOP - 30;   // 相对旧基线 30 的下移量；浏览器下为 0
+
 // ==================== B1 冻结切图接入（v5.3.0 · 20 项全部冻结，规格见 UI/正式UI/slices/B1切图参数表_v1.md）====================
 // 切图均为透明底 @2x，逻辑坐标 = PNG 坐标 ÷ 2；未加载完成时一律走原程序化绘制兜底（fallback），任何环境可跑。
 const UI_SLICES = {
@@ -185,7 +208,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.9',    developer: '郭晓宇',
+    version: '5.8.0',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -646,7 +669,7 @@ function placeMines(safeR, safeC) {
 }
 function computeCellSize() {
     const d = CD();
-    const topH = 220, botH = 120;
+    const topH = 220 + HUD_DY, botH = 120;   // v5.8.0 U10：棋盘上边界随顶部安全区下移，避免被 HUD 压住
     const availW = screenWidth - 24, availH = screenHeight - topH - botH;
     const size = Math.floor(Math.min(availW / d.cols, availH / d.rows));
     d.cell = size;
@@ -872,7 +895,7 @@ function trackTapDiag(payload, force) {
 }
 function cellAt(x, y) {
     const d = CD();
-    const bx = 12, by = 220;
+    const bx = 12, by = 220 + HUD_DY;   // v5.8.0 U10：与 drawGame 同源，安全区下移后判定同步
     if (x < bx || y < by) return null;
     const c = Math.floor((x - bx) / d.cell), r = Math.floor((y - by) / d.cell);
     if (r < 0 || r >= d.rows || c < 0 || c >= d.cols) return null;
@@ -925,10 +948,10 @@ function handleTap(x, y, longPress) {
 }
 function hudTap(x, y) {
     // 顶部返回按钮（v5.6.2 BUG-007：与 drawGame 同坐标，避开右上微信胶囊）
-    if (x >= 8 && x <= 68 && y >= 66 && y <= 104) { scene = 'menu'; return; }
+    if (x >= 8 && x <= 68 && y >= 66 + HUD_DY && y <= 104 + HUD_DY) { scene = 'menu'; return; }   // v5.8.0 U10：判定同源
     // v5.7.0 主动撤离（右上安全区，与绘制同坐标）
     const cr = menuSafeRight();
-    if (x >= cr - 64 && x <= cr && y >= 66 && y <= 104) { cashOut(); return; }
+    if (x >= cr - 64 && x <= cr && y >= 66 + HUD_DY && y <= 104 + HUD_DY) { cashOut(); return; }   // v5.8.0 U10：判定同源
     // 道具按钮区（v5.1.0 底部单个洞察符按钮）
     const bw = 64, sy = screenHeight - 104;
     const bx = (screenWidth - bw) / 2;
@@ -1370,20 +1393,20 @@ function drawGame() {
     // HUD
     ctx.fillStyle = '#ffc107'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = 'bold 16px sans-serif';
     const coinText = '金币 ' + player.coins;
-    ctx.fillText(coinText, 12, 30);
+    ctx.fillText(coinText, 12, 30 + HUD_DY);   // v5.8.0 U10：整行下移到安全区之下
     ctx.fillStyle = '#4fc3f7';
-    ctx.fillText('钻 ' + player.gems, 12 + ctx.measureText(coinText).width + 18, 30);   // v5.6.2 BUG-010：随金币宽度动态避让
+    ctx.fillText('钻 ' + player.gems, 12 + ctx.measureText(coinText).width + 18, 30 + HUD_DY);   // v5.6.2 BUG-010：随金币宽度动态避让
     ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('骷髅怪 ' + foundCount + '/' + totalSkulls, menuSafeRight(), 30);   // v5.6.2 BUG-010：右界避让微信胶囊
+    ctx.fillText('骷髅怪 ' + foundCount + '/' + totalSkulls, menuSafeRight(), 30 + HUD_DY);   // v5.6.2 BUG-010：右界避让微信胶囊
     ctx.textAlign = 'center'; ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56);
+    ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56 + HUD_DY);
     ctx.textAlign = 'left'; ctx.fillStyle = '#ff7043'; ctx.font = 'bold 14px sans-serif';
-    ctx.fillText('返回', 12, 84);   // v5.6.2 BUG-007：左上胶囊下方，hudTap 判定同坐标
+    ctx.fillText('返回', 12, 84 + HUD_DY);   // v5.6.2 BUG-007：左上胶囊下方，hudTap 判定同坐标（v5.8.0 随安全区下移）
     ctx.textAlign = 'right'; ctx.fillStyle = '#66bb6a'; ctx.font = 'bold 14px sans-serif';
-    ctx.fillText('撤离', menuSafeRight(), 84);   // v5.7.0 主动撤离：落袋为安 vs 再赌一格
+    ctx.fillText('撤离', menuSafeRight(), 84 + HUD_DY);   // v5.7.0 主动撤离：落袋为安 vs 再赌一格（v5.8.0 随安全区下移）
     drawLootHud(d);
     // 棋盘
-    const bx = 12, by = 220;
+    const bx = 12, by = 220 + HUD_DY;   // v5.8.0 U10
     for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
         const cell = board[r][c], x = bx + c * d.cell, y = by + r * d.cell;
         const s = d.cell;
@@ -1449,33 +1472,37 @@ function drawLootHud(d) {
     const tut = (curMode === 'level' && curLevel === 1);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
-    ctx.fillText('战利品 ' + fmtMoney(runValue), 12, 106);
+    const lootText = '战利品 ' + fmtMoney(runValue);
+    ctx.fillText(lootText, 12, 106 + HUD_DY);
+    // v5.8.0 U12：先用「与绘制相同」的 17px 字体量宽度再切 12px 画件数。
+    // 旧代码在 12px 字体下 measureText 同一个字符串（实测 53.6 vs 实际 77.0），件数左移 13.4px 被金额压住。
+    const lootW = ctx.measureText(lootText).width;
     ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText(runItems.length + ' 件', 12 + ctx.measureText('战利品 ' + fmtMoney(runValue)).width + 18, 108);
+    ctx.fillText(runItems.length + ' 件', 12 + lootW + 12, 108 + HUD_DY);
     // 保底比例数字（右侧，颜色与下方三档条同口径：≤33%红 / 33–66%黄 / >66%绿）
     const rate = tut ? 1 : keepRateNow();
     const rc = guaranteeColor(rate);
     ctx.textAlign = 'right'; ctx.fillStyle = rc; ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 106);
+    ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 106 + HUD_DY);
     // 行动力条（B1 切图：track 槽逻辑高 16 含上下 4px 透明延伸区，可见内容带 y+4..y+12；填充须对齐内容带——参数表 4-2）
     const sp = stepsLeft / Math.max(1, stepsTotal);
     const lowSteps = sp < 0.25;
     const pulse = lowSteps ? (0.5 + 0.5 * Math.sin(Date.now() / 140)) : 0;
     const sc = lowSteps ? 'rgb(229,' + Math.round(57 + 60 * pulse) + ',53)' : 'hsl(' + Math.round(sp * 120) + ',75%,55%)';
-    if (drawSlice9('bar_track', 12, 118, screenWidth - 24, 16, 4, 2, 4, 2)) {
+    if (drawSlice9('bar_track', 12, 118 + HUD_DY, screenWidth - 24, 16, 4, 2, 4, 2)) {
         // 双态填充（参数表 8）：宽度表达进度、颜色表达危险程度；<25% 切警示红，fallback 保留动态色
         const fillW = Math.max(12, (screenWidth - 32) * sp);
-        drawSlice9(lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', 16, 122, fillW, 8, 2, 1, 2, 1) ||
-        (ctx.fillStyle = sc, rr(16, 122, fillW, 8, 4), ctx.fill());
+        drawSlice9(lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', 16, 122 + HUD_DY, fillW, 8, 2, 1, 2, 1) ||
+        (ctx.fillStyle = sc, rr(16, 122 + HUD_DY, fillW, 8, 4), ctx.fill());
     } else {
-        ctx.fillStyle = '#2d2f44'; rr(12, 122, screenWidth - 24, 10, 5); ctx.fill();
-        ctx.fillStyle = sc; rr(12, 122, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, 122, screenWidth - 24, 10, 5); ctx.stroke();
+        ctx.fillStyle = '#2d2f44'; rr(12, 122 + HUD_DY, screenWidth - 24, 10, 5); ctx.fill();
+        ctx.fillStyle = sc; rr(12, 122 + HUD_DY, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, 122 + HUD_DY, screenWidth - 24, 10, 5); ctx.stroke();
     }
     ctx.textAlign = 'left'; ctx.fillStyle = lowSteps ? '#ff5252' : '#cfd8dc'; ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('行动力 ' + stepsLeft, 16, 139);
+    ctx.fillText('行动力 ' + stepsLeft, 16, 139 + HUD_DY);
     // 保底进度条（B1 切图同上）：击杀进度（和保底数字视觉联动）
-    const bw = screenWidth - 24, by = 146, bh = 16;
+    const bw = screenWidth - 24, by = 146 + HUD_DY, bh = 16;
     if (drawSlice9('bar_track', 12, by, bw, bh, 4, 2, 4, 2)) {
         // 三档填充（参数表 8）：≤33% 红 / 33–66% 黄 / >66% 绿；宽度仍按保底率拉伸
         const gKey = rate <= 0.33 ? 'bar_guarantee_r' : (rate <= 0.66 ? 'bar_guarantee_y' : 'bar_guarantee_g');
@@ -1696,15 +1723,27 @@ function drawCodex() {
     let y = 136;
     for (const item of ITEMS) {
         const n = player.codex[item.id] || 0;
-        const icol = n > 0 ? QUALITY[item.qMax].color : '#555';
+        const seen = n > 0;
+        const icol = seen ? QUALITY[item.qMax].color : '#4a4e56';
         // B3 第二批卡片底（v5.5.0）：六色空底按 qMax 九宫格绘制，装备图形叠加居中（切图未就绪则跳过，不影响原布局）
-        if (n > 0) drawSlice9('codex_card_q' + item.qMax, 42 - 15, y - 15, 30, 30, 4, 4, 4, 4);
-        drawItemIcon(item.id, 42, y, 11, icol);   // 图鉴也用专属造型，名字与形象一一对应
+        // v5.8.0 U17：未获得也保留卡片底（品质线索留着），但整体压到 45% 透明度，与已获得一眼区分
+        if (seen) drawSlice9('codex_card_q' + item.qMax, 42 - 15, y - 15, 30, 30, 4, 4, 4, 4);
+        else {
+            ctx.globalAlpha = 0.45;
+            drawSlice9('codex_card_q' + item.qMax, 42 - 15, y - 15, 30, 30, 4, 4, 4, 4);
+            ctx.globalAlpha = 1;
+        }
+        // v5.8.0 U17：未获得只给问号 —— 旧版把 20 件真图真名全亮出来，图鉴的收集欲在开局就被剧透完
+        if (seen) drawItemIcon(item.id, 42, y, 11, icol);
+        else {
+            ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = 'bold 15px sans-serif';
+            ctx.fillText('？', 42, y + 1);
+        }
         ctx.textAlign = 'left';
-        ctx.fillStyle = n > 0 ? QUALITY[item.qMax].color : '#666';
+        ctx.fillStyle = seen ? QUALITY[item.qMax].color : '#5a6072';
         ctx.font = '13px sans-serif';
         const topVal = item.base * QUALITY[item.qMax].mult;
-        ctx.fillText(item.name + '  白' + fmtMoney(item.base) + (item.qMax === 5 ? ' → 红' + fmtMoney(topVal) : ''), 64, y);
+        ctx.fillText((seen ? item.name : '？？？') + '  白' + fmtMoney(item.base) + (item.qMax === 5 ? ' → 红' + fmtMoney(topVal) : ''), 64, y);
         y += 28; if (y > screenHeight - 70) break;
     }
     drawButton(codexButtons()[0], false);
