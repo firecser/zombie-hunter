@@ -208,7 +208,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.0',    developer: '郭晓宇',
+    version: '5.8.1',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -1470,49 +1470,61 @@ function guaranteeColor(rate) {
 }
 function drawLootHud(d) {
     const tut = (curMode === 'level' && curLevel === 1);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
-    const lootText = '战利品 ' + fmtMoney(runValue);
-    ctx.fillText(lootText, 12, 106 + HUD_DY);
-    // v5.8.0 U12：先用「与绘制相同」的 17px 字体量宽度再切 12px 画件数。
-    // 旧代码在 12px 字体下 measureText 同一个字符串（实测 53.6 vs 实际 77.0），件数左移 13.4px 被金额压住。
-    const lootW = ctx.measureText(lootText).width;
-    ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText(runItems.length + ' 件', 12 + lootW + 12, 108 + HUD_DY);
-    // 保底比例数字（右侧，颜色与下方三档条同口径：≤33%红 / 33–66%黄 / >66%绿）
+    ctx.textBaseline = 'middle';
     const rate = tut ? 1 : keepRateNow();
     const rc = guaranteeColor(rate);
-    ctx.textAlign = 'right'; ctx.fillStyle = rc; ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%', screenWidth - 12, 106 + HUD_DY);
-    // 行动力条（B1 切图：track 槽逻辑高 16 含上下 4px 透明延伸区，可见内容带 y+4..y+12；填充须对齐内容带——参数表 4-2）
     const sp = stepsLeft / Math.max(1, stepsTotal);
     const lowSteps = sp < 0.25;
     const pulse = lowSteps ? (0.5 + 0.5 * Math.sin(Date.now() / 140)) : 0;
     const sc = lowSteps ? 'rgb(229,' + Math.round(57 + 60 * pulse) + ',53)' : 'hsl(' + Math.round(sp * 120) + ',75%,55%)';
-    if (drawSlice9('bar_track', 12, 118 + HUD_DY, screenWidth - 24, 16, 4, 2, 4, 2)) {
+    const apLabel = '行动力 ' + stepsLeft;
+    const gLabel = tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%';
+    // v5.8.1 U13：左侧标签区宽度必须用「最长可能文案」量（100% 而非当前值），
+    // 否则数字一变条起点就左右跳 —— 条宽抖动比标签错位更晃眼。
+    ctx.textAlign = 'left'; ctx.font = 'bold 14px sans-serif';
+    const labelW = Math.max(ctx.measureText('撤离保底 100%').width, ctx.measureText('保护中 100%').width,
+                            ctx.measureText('行动力 ' + stepsTotal).width) + 10;
+    const barX = 12 + labelW, barW = screenWidth - barX - 12;
+
+    // ── 行 1：战利品（本行无进度可比，独占一行，不进「标签+条」体系）
+    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
+    const lootText = '战利品 ' + fmtMoney(runValue);
+    ctx.fillText(lootText, 12, 108 + HUD_DY);
+    // v5.8.0 U12：先用「与绘制相同」的 17px 字体量宽度再切 12px 画件数。
+    // 旧代码在 12px 字体下 measureText 同一个字符串（实测 53.6 vs 实际 77.0），件数左移 13.4px 被金额压住。
+    const lootW = ctx.measureText(lootText).width;
+    ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
+    ctx.fillText(runItems.length + ' 件', 12 + lootW + 12, 110 + HUD_DY);
+
+    // ── 行 2：行动力 —— 标签在左、条在其右，同一水平线
+    // B1 切图：track 槽逻辑高 16 含上下 4px 透明延伸区，可见内容带 y+4..y+12（参数表 4-2）
+    ctx.textAlign = 'left'; ctx.fillStyle = lowSteps ? '#ff5252' : '#cfd8dc'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(apLabel, 12, 132 + HUD_DY);
+    if (drawSlice9('bar_track', barX, 124 + HUD_DY, barW, 16, 4, 2, 4, 2)) {
         // 双态填充（参数表 8）：宽度表达进度、颜色表达危险程度；<25% 切警示红，fallback 保留动态色
-        const fillW = Math.max(12, (screenWidth - 32) * sp);
-        drawSlice9(lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', 16, 122 + HUD_DY, fillW, 8, 2, 1, 2, 1) ||
-        (ctx.fillStyle = sc, rr(16, 122 + HUD_DY, fillW, 8, 4), ctx.fill());
+        const fillW = Math.max(12, (barW - 8) * sp);
+        drawSlice9(lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', barX + 4, 128 + HUD_DY, fillW, 8, 2, 1, 2, 1) ||
+        (ctx.fillStyle = sc, rr(barX + 4, 128 + HUD_DY, fillW, 8, 4), ctx.fill());
     } else {
-        ctx.fillStyle = '#2d2f44'; rr(12, 122 + HUD_DY, screenWidth - 24, 10, 5); ctx.fill();
-        ctx.fillStyle = sc; rr(12, 122 + HUD_DY, Math.max(10, (screenWidth - 24) * sp), 10, 5); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, 122 + HUD_DY, screenWidth - 24, 10, 5); ctx.stroke();
+        ctx.fillStyle = '#2d2f44'; rr(barX, 128 + HUD_DY, barW, 10, 5); ctx.fill();
+        ctx.fillStyle = sc; rr(barX, 128 + HUD_DY, Math.max(10, barW * sp), 10, 5); ctx.fill();
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(barX, 128 + HUD_DY, barW, 10, 5); ctx.stroke();
     }
-    ctx.textAlign = 'left'; ctx.fillStyle = lowSteps ? '#ff5252' : '#cfd8dc'; ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('行动力 ' + stepsLeft, 16, 139 + HUD_DY);
-    // 保底进度条（B1 切图同上）：击杀进度（和保底数字视觉联动）
-    const bw = screenWidth - 24, by = 146 + HUD_DY, bh = 16;
-    if (drawSlice9('bar_track', 12, by, bw, bh, 4, 2, 4, 2)) {
+
+    // ── 行 3：撤离保底 —— 同上，标签与自己的条同行（v5.8.1 U13 的核心：一行一义）
+    ctx.textAlign = 'left'; ctx.fillStyle = rc; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(gLabel, 12, 156 + HUD_DY);
+    const by = 148 + HUD_DY;
+    if (drawSlice9('bar_track', barX, by, barW, 16, 4, 2, 4, 2)) {
         // 三档填充（参数表 8）：≤33% 红 / 33–66% 黄 / >66% 绿；宽度仍按保底率拉伸
         const gKey = rate <= 0.33 ? 'bar_guarantee_r' : (rate <= 0.66 ? 'bar_guarantee_y' : 'bar_guarantee_g');
-        const fillW = Math.max(12, (bw - 8) * rate);
-        drawSlice9(gKey, 16, by + 4, fillW, 8, 2, 1, 2, 1) ||
-        (ctx.fillStyle = rc, rr(16, by + 4, fillW, 8, 4), ctx.fill());
+        const fillW = Math.max(12, (barW - 8) * rate);
+        drawSlice9(gKey, barX + 4, by + 4, fillW, 8, 2, 1, 2, 1) ||
+        (ctx.fillStyle = rc, rr(barX + 4, by + 4, fillW, 8, 4), ctx.fill());
     } else {
-        ctx.fillStyle = '#2d2f44'; rr(12, by + 2, bw, 8, 4); ctx.fill();
-        ctx.fillStyle = rc; rr(12, by + 2, Math.max(8, bw * rate), 8, 4); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(12, by + 2, bw, 8, 4); ctx.stroke();
+        ctx.fillStyle = '#2d2f44'; rr(barX, by + 2, barW, 8, 4); ctx.fill();
+        ctx.fillStyle = rc; rr(barX, by + 2, Math.max(8, barW * rate), 8, 4); ctx.fill();
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(barX, by + 2, barW, 8, 4); ctx.stroke();
     }
 }
 // 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
