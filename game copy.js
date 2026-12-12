@@ -161,7 +161,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.5',    developer: '郭晓宇',
+    version: '5.7.6',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -232,27 +232,28 @@ const QUALITY = [
 ];
 
 // 20 种物品：baseValue=白品质价，qMax=可掉到的最高品质档
+// v5.7.6 P0' 古墓皮换名：仅 name 改为古墓出土珍宝（数据源＝UI/正式UI/slices/B1切图参数表_v1.md 第 11.1 节 / P0_古墓珍宝20物@v1.html D 数组）；id/base/qMax/品质档/切图键名一件未改
 const ITEMS = [
-    { id: 'shoe',    name: '破旧草鞋',   base: 5,     qMax: 1 },
-    { id: 'bracelet',name: '碎布护腕',   base: 8,     qMax: 1 },
-    { id: 'flask',   name: '磨损水壶',   base: 12,    qMax: 1 },
-    { id: 'rope',    name: '蜘蛛丝绳',   base: 30,    qMax: 2 },
-    { id: 'rustsword',name: '生锈短剑',  base: 45,    qMax: 2 },
-    { id: 'woodshield',name: '木质盾牌', base: 60,    qMax: 2 },
-    { id: 'bonechain',name: '兽骨项链',  base: 90,    qMax: 3 },
-    { id: 'leather', name: '皮甲残片',   base: 130,   qMax: 3 },
-    { id: 'ironhelm',name: '铁头盔',     base: 200,   qMax: 3 },
-    { id: 'bow',     name: '猎人短弓',   base: 300,   qMax: 3 },
-    { id: 'staff',   name: '中级法杖',   base: 450,   qMax: 4 },
-    { id: 'scroll',  name: '古老卷轴',   base: 700,   qMax: 4 },
-    { id: 'earring', name: '精灵耳坠',   base: 1100,  qMax: 4 },
-    { id: 'watch',   name: '远古怀表',   base: 1800,  qMax: 4 },
-    { id: 'talisman',name: '骑士护符',   base: 2800,  qMax: 4 },
-    { id: 'silver',  name: '秘银锭',     base: 4500,  qMax: 5 },
-    { id: 'enchant', name: '附魔长剑',   base: 7000,  qMax: 5 },
-    { id: 'badge',   name: '圣殿徽章',   base: 12000, qMax: 5 },
-    { id: 'dragonscale',name: '龙鳞碎片',base: 20000, qMax: 5 },
-    { id: 'crown',   name: '骷髅王的王冠', base: 50000, qMax: 5 }
+    { id: 'shoe',    name: '残破陶片',   base: 5,     qMax: 1 },
+    { id: 'bracelet',name: '绳纹陶珠',   base: 8,     qMax: 1 },
+    { id: 'flask',   name: '青铜带钩',   base: 12,    qMax: 1 },
+    { id: 'rope',    name: '铜钱串',     base: 30,    qMax: 2 },
+    { id: 'rustsword',name: '锈蚀铜剑',  base: 45,    qMax: 2 },
+    { id: 'woodshield',name: '素面铜镜', base: 60,    qMax: 2 },
+    { id: 'bonechain',name: '琉璃珠串',  base: 90,    qMax: 3 },
+    { id: 'leather', name: '兵马俑俑',   base: 130,   qMax: 3 },
+    { id: 'ironhelm',name: '青铜胄',     base: 200,   qMax: 3 },
+    { id: 'bow',     name: '青铜弩机',   base: 300,   qMax: 3 },
+    { id: 'staff',   name: '符文铜牌',   base: 450,   qMax: 4 },
+    { id: 'scroll',  name: '竹简策',     base: 700,   qMax: 4 },
+    { id: 'earring', name: '玉玦',       base: 1100,  qMax: 4 },
+    { id: 'watch',   name: '司南罗盘',   base: 1800,  qMax: 4 },
+    { id: 'talisman',name: '虎符',       base: 2800,  qMax: 4 },
+    { id: 'silver',  name: '鎏金宝匣',   base: 4500,  qMax: 5 },
+    { id: 'enchant', name: '越王青铜剑', base: 7000,  qMax: 5 },
+    { id: 'badge',   name: '传国玉玺',   base: 12000, qMax: 5 },
+    { id: 'dragonscale',name: '龙纹瓦当',base: 20000, qMax: 5 },
+    { id: 'crown',   name: '镇墓兽冠',   base: 50000, qMax: 5 }
 ];
 const TOTAL_Q_WEIGHT = QUALITY.reduce((s, q) => s + q.weight, 0);
 

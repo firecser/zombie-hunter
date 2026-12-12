@@ -1,0 +1,200 @@
+// verify_v576.js — v5.7.6 P0' 古墓皮换名 + 20 张切图接入校验（承接 verify_v575 全部项并更新）
+// 校验：51 张在用切图（20 B1 通用 + 3 结算/徽章补充 + 20 装备图标，废弃静态条 2 张不再引用）、图标 id 映射、
+//       双态/三档填充阈值、按钮三态、结算面板/金额底板/战利品行、徽章底环、B4 错峰 150ms 与双层绘制。
+// 用法：node verify_v574.js ["game copy.js"|"game.js"]
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const SRC = path.join(__dirname, process.argv[2] || 'game copy.js');
+const txt = fs.readFileSync(SRC, 'utf8');
+
+let pass = 0, fail = 0;
+function ok(cond, msg) {
+    if (cond) { pass++; console.log('  ✓ ' + msg); }
+    else { fail++; console.log('  ✗ ' + msg); }
+}
+
+console.log('== 版本 ==');
+ok(/version: '5\.(5\.[012]|6\.[012]|7\.[0123456])'/.test(txt), "GAME_INFO.version ∈ 5.5.x/5.6.x/5.7.0-6");
+
+console.log('== 切图清单（51 项清单引用，废弃静态条 2 张不引用）==');
+const UI_FILES = [
+    'ui_common_panel_default@v1.png', 'ui_common_panel_popup@v1.png',
+    'ui_common_btn_primary_normal@v1.png', 'ui_common_btn_primary_press@v1.png', 'ui_common_btn_primary_disable@v1.png',
+    'ui_common_btn_secondary_normal@v1.png', 'ui_common_btn_secondary_press@v1.png', 'ui_common_btn_secondary_disable@v1.png',
+    'ui_battle_bar_track@v1.png',
+    'ui_battle_bar_ap_normal@v1.png', 'ui_battle_bar_ap_warn@v1.png',
+    'ui_battle_bar_guarantee_r@v1.png', 'ui_battle_bar_guarantee_y@v1.png', 'ui_battle_bar_guarantee_g@v1.png',
+    'ui_result_money_board@v1.png', 'ui_result_loot_row@v1.png', 'ui_result_loot_row_highlight@v1.png',
+    'ui_battle_loot_badge_q0@v1.png', 'ui_battle_loot_badge_q1@v1.png', 'ui_battle_loot_badge_q2@v1.png',
+    'ui_codex_card_q0@v1.png', 'ui_codex_card_q1@v1.png', 'ui_codex_card_q2@v1.png', 'ui_codex_card_q3@v1.png', 'ui_codex_card_q4@v1.png', 'ui_codex_card_q5@v1.png',
+    'ui_battle_skeleton_f1@v1.png', 'ui_battle_skeleton_f2@v1.png',
+    'ui_battle_loot_badge_q3@v1.png', 'ui_battle_loot_badge_q4@v1.png', 'ui_battle_loot_badge_q5@v1.png'
+];
+const ICONS = ['sandal','bracer','flask','rope','rusty_sword','wood_shield','bone_necklace','leather_armor',
+    'iron_helm','hunter_bow','staff','scroll','earring','pocket_watch','talisman','mithril',
+    'ench_sword','temple_badge','dragon_scale','crown'];
+let missing = 0;
+for (const f of UI_FILES) if (!fs.existsSync(path.join(__dirname, 'images/ui', f))) { console.log('    缺失:', f); missing++; }
+for (const n of ICONS) if (!fs.existsSync(path.join(__dirname, 'images/ui', 'icon_equip_' + n + '@v1.png'))) { console.log('    缺失: icon_equip_' + n + '@v1.png'); missing++; }
+ok(missing === 0, 'images/ui/ 下 51 张在用 PNG 全部在工程内');
+ok(/const UI_SLICES = \{/.test(txt), '存在 UI_SLICES 清单');
+ok((txt.match(/images\/ui\//g) || []).length === 51, '清单恰好引用 51 项（废弃静态条不再引用）');
+ok(!/ui_battle_bar_ap@v1|ui_battle_bar_guarantee@v1/.test(txt), '废弃静态绿条（首批 ap/guarantee）已从清单移除');
+
+console.log('== 装备图标 id 映射 ==');
+ok(/const ICON_BY_ID = \{/.test(txt), '存在 ICON_BY_ID 映射');
+const pairs = [['shoe','icon_sandal'],['bracelet','icon_bracer'],['flask','icon_flask'],['rope','icon_rope'],
+    ['rustsword','icon_rusty_sword'],['woodshield','icon_wood_shield'],['bonechain','icon_bone_necklace'],
+    ['leather','icon_leather_armor'],['ironhelm','icon_iron_helm'],['bow','icon_hunter_bow'],
+    ['staff','icon_staff'],['scroll','icon_scroll'],['earring','icon_earring'],['watch','icon_pocket_watch'],
+    ['talisman','icon_talisman'],['silver','icon_mithril'],['enchant','icon_ench_sword'],
+    ['badge','icon_temple_badge'],['dragonscale','icon_dragon_scale'],['crown','icon_crown']];
+let badPairs = 0;
+for (const [id, key] of pairs) if (!txt.includes(id + ": '" + key + "'")) { console.log('    映射缺失:', id, '→', key); badPairs++; }
+ok(badPairs === 0, '20 件 id→切图键映射逐项正确（顺序=代码 ITEMS）');
+ok(/if \(iconKey && drawSlice\(iconKey, cx - u \* 1\.2, cy - u \* 1\.2, u \* 2\.4, u \* 2\.4\)\) return;/.test(txt), 'drawItemIcon 切图优先 + 程序化兜底');
+
+console.log('== 条形五态接线（参数表 8）==');
+ok(/drawSlice9\(lowSteps \? 'bar_ap_warn' : 'bar_ap_normal', 16, 122,/.test(txt), '行动力双态：<25% 警示红 / ≥25% 常态绿');
+ok(/const gKey = rate <= 0\.33 \? 'bar_guarantee_r' : \(rate <= 0\.66 \? 'bar_guarantee_y' : 'bar_guarantee_g'\);/.test(txt), '保底三档：≤33% 红 / 33–66% 黄 / >66% 绿');
+ok(/drawSlice9\('bar_track', 12, 118, screenWidth - 24, 16, 4, 2, 4, 2\)/.test(txt), '行动力条 track 九宫格 4/2/4/2');
+ok(/drawSlice9\('bar_track', 12, by, bw, bh, 4, 2, 4, 2\)/.test(txt), '保底条 track 九宫格 4/2/4/2');
+ok(/rr\(16, 122,/.test(txt) && /rr\(16, by \+ 4,/.test(txt), '填充对齐内容带（批注 4-2）+ fallback 动态色保留');
+
+console.log('== B1 通用件接线（v5.3.0 承接）==');
+ok(/const st = b\.disabled \? 'disable' : \(pressedLabel === b\.label \? 'press' : 'normal'\);/.test(txt), '按钮 normal/press/disable 三态');
+ok(/drawSlice9\(img, b\.x, b\.y, b\.w, b\.h, 16, 12, 16, 16\)/.test(txt), '按钮九宫格 16/12/16/16');
+ok(/drawSlice9\('panel_popup', screenWidth \/ 2 - 190, screenHeight \/ 2 - 200,/.test(txt), '结算底板复用 panel_popup');
+ok(/drawSlice9\('money_board', screenWidth \/ 2 - 140, screenHeight \/ 2 \+ 34, 280, 56, 12, 12, 12, 12\)/.test(txt), '金额底板 280×56');
+ok(/drawSlice9\(it\.keep \? 'loot_row_hl' : 'loot_row'/.test(txt), '战利品行两态（保住=绿/被抢=灰）');
+ok(/drawSlice9\('panel_popup', screenWidth \/ 2 - 170, screenHeight \/ 2 - 146, 340, 350, 12, 12, 12, 12\)/.test(txt), '补给弹层 panel_popup');
+ok(/loadUiSlices\(\);/.test(txt), '首次进入预载 loadUiSlices()');
+ok(/function createUiImage\(\) \{[\s\S]*?const factory = wx\.createImage; return factory\(\);/.test(txt), '间接 wx.createImage 规避静态扫描');
+
+console.log('== B4 层序与时序 ==');
+ok(/const FX_STAGGER_MS = 150;/.test(txt), 'FX_STAGGER_MS = 150');
+ok(/const born = now \+ \(type === 'item' \? FX_STAGGER_MS : 0\);/.test(txt), '徽章延后 150ms、骷髅立即');
+ok(/const passes = opts\.mineOnly \? \['mine'\] : \['item', 'mine'\];/.test(txt), '两遍绘制：徽章层（下）→ 骷髅层（上）');
+ok(/const B = Math\.min\(22, s \* FX_MAX_RATIO\);/.test(txt), '徽章外径 min(22, 格子×0.72)');
+ok(/drawSlice\('badge_q' \+ f\.q, bx - R, by - R, R \* 2, R \* 2\)/.test(txt), '徽章底环 q0..q5 切图');
+ok(/全部 source-over \+ globalAlpha/.test(txt), '混合模式 source-over + globalAlpha（确认登记）');
+
+// ---- v5.5.0 新增项 ----
+console.log('== v5.5.0 新增：卡片底 + 骷髅双帧 ==');
+for (const k of ['codex_card_q0','codex_card_q1','codex_card_q2','codex_card_q3','codex_card_q4','codex_card_q5','skeleton_f1','skeleton_f2']) {
+    ok(txt.includes(k + ":"), "UI_SLICES 含 " + k);
+}
+ok(/drawSlice9\('codex_card_q' \+ item\.qMax/.test(txt), "图鉴行按 qMax 绘制卡片底（空底+图标叠加）");
+ok(/skeleton_f1/.test(txt) && /skeleton_f2/.test(txt) && /\(\(now % 1100\) < 600\)/.test(txt), "drawMineFx 双帧交替 600ms亮/500ms暗");
+ok(/drawSlice\(frameKey/.test(txt), "骷髅切图优先、程序化兜底保留");
+console.log('');
+ok(/function codexButtons\(\)/.test(txt), "codexButtons() 抽出（绘制与点击同一来源）");
+ok(/scene === 'codex'\) \{\s*\/\/ v5\.5\.1/.test(txt) || /if \(scene === 'codex'\)/.test(txt), "handleTap 含 codex 分支（BUG-003 修复）");
+console.log('== v5.5.1 新增：BUG-003 修复 ==');
+ok(/function fmtMoney\(v\)/.test(txt), "fmtMoney 统一金额缩写（BUG-004 修复）");
+ok((txt.match(/fmtMoney\(/g) || []).length >= 12, "金额显示接入 ≥11 处（实测 " + (txt.match(/fmtMoney\(/g) || []).length - 1 + " 处调用）");
+ok(/curDiff = diff;/.test(txt) && /v5\.5\.2 BUG-005/.test(txt), "startGame 补赋 curDiff（BUG-005 修复）");
+ok(/ctx.fillText\('¥' \+/.test(txt) === false || !/\+ runValue|\+ tot|\+ it\.value|\+ f\.value/.test(txt.split("'¥' + n;")[1] || ''), "无裸金额拼接残留");
+console.log('== v5.5.2 新增：BUG-004/005 修复 ==');
+ok(/KEEP_BASE = 0\.45/.test(txt) && /KEEP_PROGRESS = 0\.45/.test(txt), "方案C参数：KEEP_BASE/KEEP_PROGRESS 0.45/0.45");
+ok(/KEEP_NOBLE_Q = 4/.test(txt) && /it\.q >= KEEP_NOBLE_Q/.test(txt), "方案C：品质≥传说(q4)无条件必保");
+ok(/KEEP_LENIENT = true/.test(txt) && /progress < 0\.4 && idx === 0/.test(txt), "方案C+开关：进度<40% 最贵宽容必保（KEEP_LENIENT 可回退）");
+ok(/kv: 2/.test(txt) && /near_miss/.test(txt), "near_miss 埋点 kv=2 口径版本分界");
+console.log('== v5.6.0 新增：方案C分家装填 ==');
+ok(/b\.key === 'double' && !doubleGoldUsed/.test(txt), "resultTap double 分支 doubleGoldUsed 防护（BUG-006）");
+ok(/if \(adOpen\) return;/.test(txt), "showRewardedAd adOpen 防重入（BUG-006，覆盖 daily_chest/refill/double 三点位）");
+console.log('== v5.6.1 新增：BUG-006 修复 ==');
+ok(/x >= 8 && x <= 68 && y >= 66 && y <= 104/.test(txt) && /fillText\('返回', 12, 84\)/.test(txt), "BUG-007 返回绘制/判定同坐标（左上避胶囊）");
+ok(/function makeShareCard/.test(txt) && /off\.width = 500; off\.height = 400/.test(txt) && /imageUrl: imageUrl/.test(txt), "BUG-008 离屏5:4分享成就图");
+ok(/function guaranteeColor/.test(txt) && /const rc = guaranteeColor\(rate\)/.test(txt), "BUG-009 保底数字与条同档三色");
+ok(/function menuSafeRight/.test(txt) && /measureText\(coinText\)\.width \+ 18/.test(txt), "BUG-010 胶囊安全区+钻石动态间距");
+ok(/function drawResult\(\) \{\s*\/\/ v5\.6\.2 BUG-011/.test(txt) && !/function drawResult\(\) \{\s*drawGame\(\)/.test(txt), "BUG-011 结算不透明底");
+ok(/function failAd/.test(txt) && /failAd\('onError'\)/.test(txt) && /function trackTapDiag/.test(txt), "BUG-013 广告异常状态清理+触摸诊断");
+console.log('== v5.6.2 新增：真机缺陷修复 ==');
+
+console.log('== v5.7.0 新增：方案C ==');
+ok(/function stepsBudget\(mines, cols, rows\) \{ return Math\.max\(20, Math\.round\(mines \* 2\.2 - 5\)\);/.test(txt), "行动力新公式 max(20, round(2.2m-5))");
+ok(/n === 2 \? 10 : \(n === 3 \? 38 : \(n === 4 \? 88/.test(txt), "关卡预算 10/38/88 曲线");
+ok(/seed: n === 2 \? 1894 : 0/.test(txt), "第2关固定 seed 1894");
+ok(/const DAILY_SEED_TABLE = \[/.test(txt) && /function startDaily\(\)/.test(txt) && /function dailyPick\(\)/.test(txt), "每日同盘 seed 表+入口");
+ok(/const budget = Math\.max\(10, Math\.min\(11, pick\.cost \+ 1\)\)/.test(txt), "每日盘按 solverCost+1 定预算(10-11)");
+ok(/function modeKey\(\)/.test(txt) && /'d' \+ dayKey\(\)/.test(txt), "每日榜/埋点 key dYYYYMMDD");
+ok(/function cashOut\(\)/.test(txt) && /endGame\(true, true, fee\)/.test(txt) && /outcome\.cashout/.test(txt), "主动撤离：全额落袋/无1.5加成");
+ok(/function shareRevive\(\)/.test(txt) && /share_revive/.test(txt) && /'&seed=' \+ \(boardSeed/.test(txt), "分享求助：每局1次+seed挑战query");
+ok(/key: 'share', label: '分享求助/.test(txt), "补给面板分享求助按钮");
+ok(/kind: 'daily'/.test(txt), "主菜单每日猎场入口");
+
+console.log('== v5.7.1 新增：数值判定 ==');
+ok(/const REFILL_AD_SMALL = 2/.test(txt) && /const REFILL_SHARE_SMALL = 1/.test(txt) && /function isSmallPot\(\) \{ return stepsTotal <= 12; \}/.test(txt), "小盘(≤12)补给 广告+2/分享+1");
+ok(/function refillAdMax\(\) \{ return isSmallPot\(\) \? 1 : REFILL_MAX/.test(txt), "小盘广告1次、其他盘2次");
+ok(!/isL2Mode/.test(txt), "v5.7.2 已移除按模式名判定（改为按预算规模）");
+ok(/!shareReviveUsed && refillUsed === 0/.test(txt), "广告/分享互斥");
+ok(/const CASHOUT_MIN_KILLS = 0/.test(txt) && /const CASHOUT_FEE = 0/.test(txt), "撤离软刹车预置(默认关闭)");
+ok(/endGame\(true, true, fee\)/.test(txt) && /fee: outcome\.fee/.test(txt), "撤离手续费口径/埋点");
+console.log('== v5.7.3 新增：撤离局不出翻倍 ==');
+ok(/gameOverWin && !\(outcome && outcome\.cashout\) && !doubleGoldUsed/.test(txt), "撤离局翻倍按钮隐藏（D-Q3 仅胜利局）");
+console.log('== v5.7.4 新增：BUG-013 诊断版 ==');
+ok(/const TAP_DIAG_ALWAYS = true/.test(txt), "诊断版始终采样（定位后改 false）");
+ok(/const scatter = \(\) =>/.test(txt) && /scatter\(\);\n    track\('mine_fallback'/.test(txt), "v5.7.4 空盘回退：500次失败仍铺满雷");
+ok(/mine_fallback/.test(txt), "mine_fallback 埋点");
+ok(/phase: 'after'/.test(txt) && /cellOpen: board\[cell\.r\]\[cell\.c\]\.open/.test(txt) && /killed: board\[cell\.r\]\[cell\.c\]\.killed/.test(txt), "点击后状态快照(after)");
+ok(/open: openedCount, found: foundCount, steps: stepsLeft, fc: firstClick/.test(txt), "enter 带 open/found/steps/fc/seed");
+console.log('== v5.7.5 新增：上限 54（拍板 A）==');
+ok(/version: '5\.7\.[56]'/.test(txt), "版本号 5.7.5→5.7.6（承接 v5.7.5 项放宽）");
+ok(/name = '无尽墓地'; cols = 16; rows = 16; mines = Math\.min\(54, 50 \+ \(n - 4\) \* 2\)/.test(txt), "levelCfg 上限 58→54（L317）");
+ok(!/Math\.min\(58, 50 \+ \(n - 4\)/.test(txt), "旧上限 58 已移除");
+ok(/v5\.7\.5 数值§25\/§26 拍板 A/.test(txt), "改动溯源注释在");
+ok(/16×16\/54→114/.test(txt), "预算注释更新 54→114");
+console.log('== v5.7.6 新增：P0\' 古墓皮换名 + 20 张切图接入 ==');
+ok(/version: '5\.7\.6'/.test(txt), "版本号 5.7.6");
+ok(/v5\.7\.6 P0' 古墓皮换名/.test(txt), "改动溯源注释在");
+// 20 条新名（顺序=ITEMS id 顺序），数据源：参数表 11.1 / P0_古墓珍宝20物@v1.html D 数组
+const NEW_NAMES = ['残破陶片','绳纹陶珠','青铜带钩','铜钱串','锈蚀铜剑','素面铜镜','琉璃珠串','兵马俑俑',
+    '青铜胄','青铜弩机','符文铜牌','竹简策','玉玦','司南罗盘','虎符','鎏金宝匣','越王青铜剑',
+    '传国玉玺','龙纹瓦当','镇墓兽冠'];
+const IDS = ['shoe','bracelet','flask','rope','rustsword','woodshield','bonechain','leather','ironhelm','bow',
+    'staff','scroll','earring','watch','talisman','silver','enchant','badge','dragonscale','crown'];
+const itStart = txt.indexOf('const ITEMS = [');
+const itEnd = txt.indexOf('];', itStart);
+const itemsSeg = txt.slice(itStart, itEnd);
+let badNames = 0;
+for (let i = 0; i < 20; i++) {
+    const re = new RegExp("id: '" + IDS[i] + "',\\s*name: '" + NEW_NAMES[i] + "'");
+    if (!re.test(itemsSeg)) { console.log('    新名缺失:', IDS[i], '→', NEW_NAMES[i]); badNames++; }
+}
+ok(badNames === 0, 'ITEMS 20 条 name 全为古墓珍宝短名（顺序=id）');
+const OLD_NAMES = ['破旧草鞋','碎布护腕','磨损水壶','蜘蛛丝绳','生锈短剑','木质盾牌','兽骨项链','皮甲残片',
+    '铁头盔','猎人短弓','中级法杖','古老卷轴','精灵耳坠','远古怀表','骑士护符','秘银锭','附魔长剑',
+    '圣殿徽章','龙鳞碎片','骷髅王的王冠'];
+ok(!OLD_NAMES.some(n => itemsSeg.includes("name: '" + n + "'")), 'ITEMS 段内 20 个旧西幻名全部退场');
+// 数值骨架不动：base/qMax 逐条与 v5.7.5 一致
+const BASE = [5,8,12,30,45,60,90,130,200,300,450,700,1100,1800,2800,4500,7000,12000,20000,50000];
+const QMAX = [1,1,1,2,2,2,3,3,3,3,4,4,4,4,4,5,5,5,5,5];
+let badNum = 0;
+for (let i = 0; i < 20; i++) {
+    const re = new RegExp("id: '" + IDS[i] + "',\\s*name: '" + NEW_NAMES[i] + "',\\s*base: " + BASE[i] + ",\\s*qMax: " + QMAX[i]);
+    if (!re.test(itemsSeg)) { console.log('    数值漂移:', IDS[i]); badNum++; }
+}
+ok(badNum === 0, '20 条 base/qMax 与 v5.7.5 完全一致（数值骨架零改动）');
+// 切图接入：工程 images/ui 与 UI 交付目录逐张 md5 一致（防漏接图）；交付目录不存在时跳过
+const crypto = require('crypto');
+const DELIV = 'C:/Users/guoxiaoyu/Documents/new-03/UI/正式UI/slices';
+let mism = 0, checked = 0;
+if (fs.existsSync(DELIV)) {
+    for (const n of ICONS) {
+        const a = path.join(__dirname, 'images/ui', 'icon_equip_' + n + '@v1.png');
+        const b = path.join(DELIV, 'icon_equip_' + n + '@v1.png');
+        if (!fs.existsSync(a) || !fs.existsSync(b)) { mism++; continue; }
+        const ha = crypto.createHash('md5').update(fs.readFileSync(a)).digest('hex');
+        const hb = crypto.createHash('md5').update(fs.readFileSync(b)).digest('hex');
+        checked++;
+        if (ha !== hb) { console.log('    切图未接入/不一致:', n); mism++; }
+    }
+}
+ok(mism === 0, `运行时 20 张切图与 UI 交付逐张一致（已核 ${checked} 张）`);
+ok(/name = '无尽墓地'; cols = 16; rows = 16; mines = Math\.min\(54, 50 \+ \(n - 4\) \* 2\)/.test(txt), 'v5.7.5 上限 54 未被本轮改动');
+console.log('== 结论 ==');
+console.log(`  通过 ${pass} / 失败 ${fail}`);
+process.exit(fail ? 1 : 0);
