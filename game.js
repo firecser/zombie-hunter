@@ -121,6 +121,29 @@ function loadUiSlices() {
         uiImgs[k] = im;
     }
 }
+// v5.7.7 制作人拍板（发行简报 §32.4）：自由三档仅内部测试出现，正式版隐藏。内测改 true 即可，不改其它代码。
+const SHOW_FREE_MODES = false;
+// v5.7.7 主界面/登录页共用背景图（UI 出图中，见 UI 文档开画指令）；独立可选加载，未交付时走程序化纯色兜底，不进 loadUiSlices 主循环以免刷 onerror 日志。
+const MENU_BG_SRC = 'images/ui/ui_menu_bg@v1.png';
+let menuBgImg = null;
+function loadMenuBg() {
+    const im = createUiImage();
+    im.onload = () => { im.__ok = true; };
+    im.onerror = () => { menuBgImg = null; };
+    im.src = MENU_BG_SRC;
+    menuBgImg = im;
+}
+// cover 居中裁切绘制（保持宽高比不变形）；返回 false = 未就绪，调用方保留纯色底
+function drawMenuBg() {
+    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    if (!menuBgImg || !menuBgImg.__ok) return false;
+    const ir = menuBgImg.width / menuBgImg.height, sr = screenWidth / screenHeight;
+    let sx = 0, sy = 0, sw = menuBgImg.width, sh = menuBgImg.height;
+    if (ir > sr) { sw = menuBgImg.height * sr; sx = (menuBgImg.width - sw) / 2; }
+    else { sh = menuBgImg.width / sr; sy = (menuBgImg.height - sh) / 2; }
+    ctx.drawImage(menuBgImg, sx, sy, sw, sh, 0, 0, screenWidth, screenHeight);
+    return true;
+}
 // 整图拉伸绘制（徽章等无九宫格资源）。返回 false = 切图未就绪，调用方走 fallback
 function drawSlice(k, x, y, w, h) {
     const im = uiImgs[k];
@@ -161,7 +184,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.6',    developer: '郭晓宇',
+    version: '5.7.7',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -208,6 +231,17 @@ function fmtMoney(v) {
     if (Math.abs(n) >= 100000000) return '¥' + (n / 100000000).toFixed(2) + '亿';
     if (Math.abs(n) >= 10000) return '¥' + (n / 10000).toFixed(2) + '万';
     return '¥' + n;
+}
+// v5.7.7 结算/按钮文字宽度约束（§32 方案 A）：先按字号逐级收缩逼近 maxWidth，再用 fillText 的 maxWidth 兜底，杜绝超框/互叠。
+function fitText(text, x, y, maxWidth, size, weight) {
+    let s = size;
+    const w = weight ? weight + ' ' : '';
+    ctx.font = w + s + 'px sans-serif';
+    while (ctx.measureText(text).width > maxWidth && s > 10) {
+        s -= 1;
+        ctx.font = w + s + 'px sans-serif';
+    }
+    ctx.fillText(String(text), x, y, maxWidth);
 }
 // 行动力补给（广告点位，自愿）：补 40% 预算，每局限 2 次；不看广告也能结算带出
 const REFILL_RATE = 0.40;
@@ -382,7 +416,7 @@ if (typeof player.firstLootDone !== 'boolean') player.firstLootDone = Object.key
 function savePlayer() { safeSet('player', player); }
 
 // ==================== 状态机 ====================
-let scene = 'menu'; // menu / game / result / codex / rank
+let scene = 'menu'; // menu / login / game / result / codex / rank  （v5.7.7 新增 login：仅设备首次显示）
 let rankLevelKey = 'l1';  // v5.2.0 好友榜当前分组（CD().key，如 l1/l2/easy）
 let odContext = null;     // 开放数据域上下文（仅微信）
 let board = [];     // 二维数组 { mine, open, flag, adj, count }
@@ -844,6 +878,7 @@ function cellAt(x, y) {
     return { r, c };
 }
 function handleTap(x, y, longPress) {
+    if (scene === 'login') { loginTap(x, y); return; }   // v5.7.7
     if (scene === 'menu') { menuTap(x, y); return; }
     if (scene === 'result') { resultTap(x, y); return; }
     if (scene === 'rank') { rankTap(x, y); return; }
@@ -985,6 +1020,20 @@ function drawRank() {
 }
 
 // ==================== 菜单/结算按钮布局 ====================
+// v5.7.7 登录页（§32.4 拍板）：单按钮「开始游戏」，与主界面复用同一张背景图；仅设备首次显示。
+function loginButtons() {
+    const bw = 220, bh = 56;
+    return [{ key: 'start', label: '开始游戏', x: screenWidth / 2 - bw / 2, y: screenHeight - 220, w: bw, h: bh }];
+}
+function drawLogin() {
+    drawMenuBg();
+    loginButtons().forEach(b => drawButton(b, true));
+}
+function loginTap(x, y) {
+    for (const b of loginButtons()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { startLevel(1); return; }  // 首次 → 教学关
+    }
+}
 function menuButtons() {
     const bw = 220, bh = 50, cx = screenWidth / 2;
     const sy = 252;
@@ -1002,8 +1051,8 @@ function menuButtons() {
         x: cx - bw / 2, y: sy + (bh + 10), w: bw, h: bh, kind: 'daily',
         label: '每日猎场 · 今日同盘', sub: '9×9 · 行动力10 · 今日最佳 ' + fmtMoney(dbest)
     });
-    // 自由挑战三档（v4.0.0 经典模式保留）
-    DIFFICULTY.forEach((d, i) => btns.push({
+    // 自由挑战三档（v4.0.0 经典模式保留）· v5.7.7：仅内部测试出现，正式版隐藏（§32.4 拍板 5）
+    if (SHOW_FREE_MODES) DIFFICULTY.forEach((d, i) => btns.push({
         x: cx - bw / 2, y: sy + (bh + 10) * (i + 2), w: bw, h: bh, kind: 'free', diff: i,
         label: '自由 · ' + d.name, sub: d.desc
     }));
@@ -1041,7 +1090,11 @@ function dailyChest() {
 function resultTap(x, y) {
     for (const b of resultButtons()) {
         if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-            if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else if (curMode === 'daily') startDaily(); else startGame(curDiff); }
+            if (b.key === 'next') {   // v5.7.7 教学关 → 第 2 关；兜底解锁进度，避免 endGame 的 curLevel===player.level 判定失效
+                if (player.level < 2) { player.level = 2; player.maxLevel = Math.max(player.maxLevel, 2); savePlayer(); }
+                startLevel(2);
+            }
+            else if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else if (curMode === 'daily') startDaily(); else startGame(curDiff); }
             else if (b.key === 'menu') scene = 'menu';
             else if (b.key === 'share') shareLoot();
             else if (b.key === 'double' && !doubleGoldUsed) {   // v5.6.1 BUG-006：点击判定校验已翻倍，防同帧连点双发
@@ -1083,8 +1136,8 @@ function drawButton(b, primary) {
     ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.45)' : (primary ? '#1a1c2c' : '#ffffff');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = 'bold 18px sans-serif';
-    ctx.fillText(b.label, b.x + b.w / 2, b.y + (b.sub ? b.h / 2 - 8 : b.h / 2));
-    if (b.sub) { ctx.font = '12px sans-serif'; ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.35)' : (primary ? '#333' : '#b8c0cc'); ctx.fillText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 12); }
+    fitText(b.label, b.x + b.w / 2, b.y + (b.sub ? b.h / 2 - 8 : b.h / 2), b.w - 16, 18, 'bold');   // v5.7.7：按钮文字宽度约束
+    if (b.sub) { ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.35)' : (primary ? '#333' : '#b8c0cc'); fitText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 12, b.w - 16, 12, ''); }
     ctx.restore();
 }
 function drawSkull(x, y, size) {
@@ -1292,13 +1345,9 @@ function menuSafeRight() {
     return menuButtonRect ? Math.max(160, menuButtonRect.left - 12) : screenWidth - 12;
 }
 function drawMenu() {
-    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
-    ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillText('制霸新手村的骷髅怪', screenWidth / 2, 110);
-    ctx.font = '14px sans-serif'; ctx.fillStyle = '#b8c0cc';
-    ctx.fillText('猎杀骷髅怪 · 夺取装备带出村庄', screenWidth / 2, 150);
-    drawSkull(screenWidth / 2, 215, 54);
+    // v5.7.7 主界面精简（§32.4 拍板 5）：去掉标题/副标题/骷髅头，改画共用背景图；保留金币·钻石·幸运、底部三按钮、版本号
+    drawMenuBg();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     menuButtons().forEach((b, i) => drawButton(b, i === 0));
     // 金币/钻石
     ctx.textAlign = 'left'; ctx.font = 'bold 15px sans-serif';
@@ -1312,7 +1361,7 @@ function drawMenu() {
     drawButton({ x: screenWidth / 2 - 60, y: by, w: 120, h: 44, label: '好友榜' }, false);
     drawButton({ x: screenWidth - 114, y: by, w: 100, h: 44, label: '宝箱', disabled: player.dailyLast === new Date().toDateString() }, true);
     ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = '11px sans-serif';
-    ctx.fillText('长按格子插旗 · 关卡+自由模式 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20);
+    fitText('长按格子插旗 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20, screenWidth - 24, 11, '');
 }
 function drawGame() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
@@ -1439,9 +1488,13 @@ function drawLootHud(d) {
     }
 }
 // 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
+// v5.7.7 教学关结算判定：curMode/curLevel 在 cashout 路径不变，故同时覆盖通关与撤离结算
+function isTutorialResult() { return curMode === 'level' && curLevel === 1; }
 function resultButtons() {
     const bw = 200, bh = 46, cx = screenWidth / 2;
     const mk = (key, label, y, primary) => ({ key, label, y, primary: !!primary, x: cx - bw / 2, w: bw, h: bh });
+    // v5.7.7 教学关简化结算（§32.4 拍板 4）：不「再玩一局」，只出「下一关」；不出清单/金额/广告/分享
+    if (isTutorialResult()) return [mk('next', '下一关 · 村口猎场', screenHeight / 2 + 118, true)];
     const btns = [mk('again', '再玩一局', screenHeight / 2 + 118, true),
                   mk('menu', '返回村庄', screenHeight / 2 + 118 + bh + 12)];
     if (runValue > 0 && player.shareCount < 3) {
@@ -1456,16 +1509,27 @@ function drawItemRow(it, x, y) {
     drawSlice9(it.keep ? 'loot_row_hl' : 'loot_row', x - 10, y - 14, 240, 24, 4, 4, 4, 4);
     const col = it.keep ? QUALITY[it.q].color : '#555a6e';
     ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.font = '13px sans-serif';
-    ctx.fillText(it.name, x, y);
-    ctx.textAlign = 'right'; ctx.fillText(fmtMoney(it.value), x + 220, y);
+    fitText(it.name, x, y, 150, 13, '');            // v5.7.7：换皮后长新名与金额不相撞
+    ctx.textAlign = 'right'; fitText(fmtMoney(it.value), x + 220, y, 70, 13, '');
     if (!it.keep) {   // 被抢走：灰暗+删除线（视觉即规则：这行没了）
         ctx.strokeStyle = '#e53935'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 230, y + 4); ctx.stroke();
     }
 }
+// v5.7.7 教学关简化结算（§32.4 拍板 4）：标题 + 一句引导 + 「下一关」按钮；不出清单/金额底板/广告翻倍/分享
+function drawTutorialResult() {
+    const rb = resultButtons();
+    const panelBottom = rb[rb.length - 1].y + rb[rb.length - 1].h + 16;
+    drawSlice9('panel_popup', screenWidth / 2 - 190, screenHeight / 2 - 200, 380, panelBottom - (screenHeight / 2 - 200), 12, 12, 12, 12);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffc107'; fitText('教学完成！', screenWidth / 2, screenHeight / 2 - 140, 340, 28, 'bold');
+    ctx.fillStyle = '#b8c0cc'; fitText('点中骷髅怪掉宝，踩空耗行动力', screenWidth / 2, screenHeight / 2 - 90, 340, 15, '');
+    resultButtons().forEach(b => drawButton(b, !!b.primary));
+}
 function drawResult() {
     // v5.6.2 BUG-011：结算页独立不透明底，不再透出 game HUD/棋盘
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    if (isTutorialResult()) { drawTutorialResult(); return; }   // v5.7.7
     // 踩雷的骷髅形象在底板之上补绘（失败瞬间的信息不能被吞掉）
     if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
     // B1 面板底板（结算复用 panel_popup——参数表 4-4），底边随按钮栈长度动态伸展
@@ -1473,54 +1537,48 @@ function drawResult() {
     const panelBottom = rb.length ? rb[rb.length - 1].y + rb[rb.length - 1].h + 16 : screenHeight / 2 + 180;
     drawSlice9('panel_popup', screenWidth / 2 - 190, screenHeight / 2 - 200, 380, panelBottom - (screenHeight / 2 - 200), 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = outcome.cashout ? '#66bb6a' : (gameOverWin ? '#ffc107' : '#e53935'); ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(outcome.cashout ? '成功撤离！' : (gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽'), screenWidth / 2, screenHeight / 2 - 168);
-    ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText('用时 ' + elapsed + 's · ' + (curMode === 'daily' ? '每日同盘 · ' : (curMode === 'level' ? '第' + curLevel + '关 ' : '')) + CD().name, screenWidth / 2, screenHeight / 2 - 138);
+    ctx.fillStyle = outcome.cashout ? '#66bb6a' : (gameOverWin ? '#ffc107' : '#e53935');
+    fitText(outcome.cashout ? '成功撤离！' : (gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽'), screenWidth / 2, screenHeight / 2 - 168, 340, 28, 'bold');
+    ctx.fillStyle = '#b8c0cc';
+    fitText('用时 ' + elapsed + 's · ' + (curMode === 'daily' ? '每日同盘 · ' : (curMode === 'level' ? '第' + curLevel + '关 ' : '')) + CD().name, screenWidth / 2, screenHeight / 2 - 138, 340, 13, '');
     if (!gameOverWin) {
-        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 14px sans-serif';
-        ctx.fillText('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', screenWidth / 2, screenHeight / 2 - 116);
+        ctx.fillStyle = '#ffc107';
+        fitText('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', screenWidth / 2, screenHeight / 2 - 116, 340, 14, 'bold');
     }
     // 战利品分家清单（最多6行 + 溢出计数；行高 24 对齐 loot_row 切图底板）
-    const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 6);
+    // v5.7.7 结算重排：清单最多 5 行（行高 24），使「…还有 N 件」落在 H/2+28，严格位于 money_board(+34) 之前，消除文字互叠
+    const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 5);
     let ry = screenHeight / 2 - 92;
     ctx.font = '13px sans-serif';
     for (const it of show) { drawItemRow(it, screenWidth / 2 - 110, ry); ry += 24; }
-    if (runItems.length > 6) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('…还有 ' + (runItems.length - 6) + ' 件', screenWidth / 2, ry); ry += 24; }
-    if (runValue === 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.fillText('空手而归，下局再战', screenWidth / 2, ry - 10); }
+    if (runItems.length > 5) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; fitText('…还有 ' + (runItems.length - 5) + ' 件', screenWidth / 2, ry, 260, 13, ''); ry += 24; }
+    if (runValue === 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; fitText('空手而归，下局再战', screenWidth / 2, ry - 10, 260, 13, ''); }
     // 带出大数字（金额底板 B1 第二批：九宫格 12/12/12/12，横向拉伸容纳三块金额）
     drawSlice9('money_board', screenWidth / 2 - 140, screenHeight / 2 + 34, 280, 56, 12, 12, 12, 12);
+    // v5.7.7 金额板块宽度约束：底板宽 280（W/2±140），三段中心 -92/0/+92、各限宽 88，长金额不再越界
+    const SEG_W = 88, AUX_W = 260;
     if (outcome.cashout) {
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#cfd8dc'; ctx.font = '15px sans-serif';
-        ctx.fillText('战利品全额落袋', screenWidth / 2, screenHeight / 2 + 42);
-        ctx.fillStyle = '#66bb6a'; ctx.font = 'bold 26px sans-serif';
-        ctx.fillText(fmtMoney(outcome.total), screenWidth / 2, screenHeight / 2 + 66);
-        if (outcome.fee > 0) { ctx.fillStyle = '#6b7099'; ctx.font = '12px sans-serif'; ctx.fillText('撤离手续费 ' + fmtMoney(outcome.fee), screenWidth / 2, screenHeight / 2 + 86); }
+        ctx.fillStyle = '#cfd8dc'; fitText('战利品全额落袋', screenWidth / 2, screenHeight / 2 + 42, AUX_W, 15, '');
+        ctx.fillStyle = '#66bb6a'; fitText(fmtMoney(outcome.total), screenWidth / 2, screenHeight / 2 + 66, AUX_W, 26, 'bold');
+        if (outcome.fee > 0) { ctx.fillStyle = '#6b7099'; fitText('撤离手续费 ' + fmtMoney(outcome.fee), screenWidth / 2, screenHeight / 2 + 86, AUX_W, 12, ''); }
     } else if (gameOverWin) {
-        // ×1.5 加成层级：小计 → 加成 → 总计
         const sub = runValue, tot = outcome.total;
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#cfd8dc'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('带出 ' + fmtMoney(sub), screenWidth / 2 - 90, screenHeight / 2 + 62);
-        ctx.fillStyle = '#81c784'; ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('×1.5', screenWidth / 2, screenHeight / 2 + 62);
-        ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
-        ctx.fillText(fmtMoney(tot), screenWidth / 2 + 92, screenHeight / 2 + 62);
-        if (outcome.chest) { ctx.fillStyle = '#4fc3f7'; ctx.font = '12px sans-serif'; ctx.fillText(outcome.chest, screenWidth / 2, screenHeight / 2 + 86); }
+        ctx.fillStyle = '#cfd8dc'; fitText('带出 ' + fmtMoney(sub), screenWidth / 2 - 92, screenHeight / 2 + 62, SEG_W, 18, 'bold');
+        ctx.fillStyle = '#81c784'; fitText('×1.5', screenWidth / 2, screenHeight / 2 + 62, 40, 15, 'bold');
+        ctx.fillStyle = '#ffc107'; fitText(fmtMoney(tot), screenWidth / 2 + 92, screenHeight / 2 + 62, SEG_W, 24, 'bold');
+        if (outcome.chest) { ctx.fillStyle = '#4fc3f7'; fitText(outcome.chest, screenWidth / 2, screenHeight / 2 + 86, AUX_W, 12, ''); }
     } else if (runValue > 0) {
-        // 分家：保住(品质金) vs 被抢(灰红)
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#81c784'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('保住 ' + fmtMoney(outcome.kept), screenWidth / 2 - 90, screenHeight / 2 + 62);
-        ctx.fillStyle = '#6b7099'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText('被抢 ' + fmtMoney(outcome.lost), screenWidth / 2 + 90, screenHeight / 2 + 62);
-        ctx.fillStyle = 'hsl(' + Math.round(outcome.rate * 120) + ',75%,55%)'; ctx.font = '13px sans-serif';
-        ctx.fillText('撤离保底 ' + Math.round(outcome.rate * 100) + '%', screenWidth / 2, screenHeight / 2 + 86);
+        ctx.fillStyle = '#81c784'; fitText('保住 ' + fmtMoney(outcome.kept), screenWidth / 2 - 92, screenHeight / 2 + 62, SEG_W, 18, 'bold');
+        ctx.fillStyle = '#6b7099'; fitText('被抢 ' + fmtMoney(outcome.lost), screenWidth / 2 + 92, screenHeight / 2 + 62, SEG_W, 18, 'bold');
+        ctx.fillStyle = 'hsl(' + Math.round(outcome.rate * 120) + ',75%,55%)';
+        fitText('撤离保底 ' + Math.round(outcome.rate * 100) + '%', screenWidth / 2, screenHeight / 2 + 86, AUX_W, 13, '');
     }
     if (outcome && outcome.newBest) {
-        ctx.fillStyle = '#ff5252'; ctx.font = 'bold 14px sans-serif';
-        ctx.fillText('★ 单局最佳纪录！', screenWidth / 2, screenHeight / 2 + 106);
+        // v5.7.7 下移到 +104、13px：与 +86 的辅助行中心距 18px（半高和 12.5px），不再挤压
+        ctx.fillStyle = '#ff5252'; fitText('★ 单局最佳纪录！', screenWidth / 2, screenHeight / 2 + 104, AUX_W, 13, 'bold');
     }
     resultButtons().forEach(b => drawButton(b, !!b.primary));
 }
@@ -1684,7 +1742,8 @@ function drawRefillPanel() {
 function render() {
     if (!ctx) return;
     uiButtons = [];   // 每帧重置按钮登记（按压态与点击判定同一来源）
-    if (scene === 'menu') drawMenu();
+    if (scene === 'login') drawLogin();
+    else if (scene === 'menu') drawMenu();
     else if (scene === 'game') { drawGame(); if (refillPending) drawRefillPanel(); }
     else if (scene === 'result') drawResult();
     else if (scene === 'codex') drawCodex();
@@ -1734,13 +1793,18 @@ if (IS_WX) {
         else if (scene === 'rank' || scene === 'codex') scene = 'menu';
     });
 }
-if (typeof setInterval === 'function') setInterval(loop, 33);
-else if (IS_WX) (function wxLoop(){ loop(); setTimeout(wxLoop, 33); })();
-
 // ==================== 首次进入 ====================
 loadUiSlices();   // v5.3.0 B1 冻结切图预载（未就绪期间走程序化兜底，无白屏风险）
+loadMenuBg();     // v5.7.7 主界面/登录页共用背景图（可选资源，未交付走纯色兜底）
 track('app_launch', { v: GAME_INFO.version, src: launchSource });
 if (launchSource === 'share') {
     track('share_open', { phase: 'launch', lv: launchQuery.lv || '', v: Number(launchQuery.v) || 0 });
     track('share_entry', { src: 'share', lv: launchQuery.lv || '', first_open: firstOpenFlag }); // v5.2.1
 }
+// v5.7.7 启动落点（发行简报 §32.4 拍板 2/3）：分享进入跳过登录页→主界面（保 share_entry 归因与同盘挑战链路）；
+// 设备首次→登录页（点「开始游戏」进教学关）；非首次→直接进 player.level 关。主循环启动必须放在落点之后，避免首帧闪现 menu。
+if (launchSource === 'share') scene = 'menu';
+else if (firstOpenFlag) scene = 'login';
+else startLevel(player.level);
+if (typeof setInterval === 'function') setInterval(loop, 33);
+else if (IS_WX) (function wxLoop(){ loop(); setTimeout(wxLoop, 33); })();
