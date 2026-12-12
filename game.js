@@ -124,7 +124,8 @@ function loadUiSlices() {
 // v5.7.7 制作人拍板（发行简报 §32.4）：自由三档仅内部测试出现，正式版隐藏。内测改 true 即可，不改其它代码。
 const SHOW_FREE_MODES = false;
 // v5.7.7 主界面/登录页共用背景图（UI 出图中，见 UI 文档开画指令）；独立可选加载，未交付时走程序化纯色兜底，不进 loadUiSlices 主循环以免刷 onerror 日志。
-const MENU_BG_SRC = 'images/ui/ui_menu_bg@v1.png';
+// v5.7.9 换 v2（1080×1920，修放大发虚 + 火焰成光源，UI 文档 §26 / 简报 §36）：回滚只需把本行改回 @v1，其余零改动。
+const MENU_BG_SRC = 'images/ui/ui_menu_bg@v2.png';
 let menuBgImg = null;
 function loadMenuBg() {
     const im = createUiImage();
@@ -184,7 +185,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.7.8',    developer: '郭晓宇',
+    version: '5.7.9',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
