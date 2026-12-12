@@ -1059,6 +1059,7 @@ function loginTap(x, y) {
     }
 }
 function menuButtons() {
+    // [LAYOUT-PLACEHOLDER] 按钮纵向起点 372/300 —— 占位，待 UI §31 定稿（背景铜牌带 250–360 不可压）。
     const bw = 220, bh = 50, cx = screenWidth / 2;
     // v5.8.2 U15：252 → 372（避开背景图铜牌带 250–360，按钮不再压在纹样上，中间留白 42%→24%）。
     // 上限由底部三入口反推：留 40px 间隙；极小屏（≤600 逻辑高）退到 300 保可用，宁可压纹样不压入口。
@@ -1444,6 +1445,7 @@ function drawGame() {
     // 格子临时形象（骷髅/战利品图标）：叠在棋盘之上
     drawCellFx(Date.now());
     // 道具栏
+    // [LAYOUT-PLACEHOLDER] 三槽 88×44 / 64×48、y=H−104、左右槽 x=14 / W−102 —— 占位，待 UI §31 定稿。
     // v5.8.2 U11：底部三槽操作条 —— 返回 88×44（左）/ 洞察 64×48（中）/ 撤离 88×44（右），统一 y=H−104。
     // 间距：320 窄屏下左右槽与中槽仍留 26px（>24 防误触线）；撤离走 secondary 描边不压实心，降低「手滑点掉」。
     const OP_Y = screenHeight - 104;
@@ -1473,6 +1475,7 @@ function guaranteeColor(rate) {
     return rate <= 0.33 ? '#ff5252' : (rate <= 0.66 ? '#ffc107' : '#66bb6a');   // v5.6.2 BUG-009：与 bar_guarantee_r/y/g 同档
 }
 function drawLootHud(d) {
+    // [LAYOUT-PLACEHOLDER] 本函数所有版式值（行 108/132/156、条 124/148、标签区宽 +10）均为占位，待 UI 文档 §31 定稿后整段替换。
     const tut = (curMode === 'level' && curLevel === 1);
     ctx.textBaseline = 'middle';
     const rate = tut ? 1 : keepRateNow();
@@ -1535,6 +1538,7 @@ function drawLootHud(d) {
 // v5.7.7 教学关结算判定：curMode/curLevel 在 cashout 路径不变，故同时覆盖通关与撤离结算
 function isTutorialResult() { return curMode === 'level' && curLevel === 1; }
 function resultButtons() {
+    // [LAYOUT-PLACEHOLDER] 按钮栈起点 +132、尺寸 46/42、间距 12/10、教学 +17 —— 均为占位，待 UI §31 定稿。
     const bw = 200, cx = screenWidth / 2, h2 = screenHeight / 2;
     const mk = (key, label, y, h, primary) => ({ key, label, y, primary: !!primary, x: cx - bw / 2, w: bw, h });
     // v5.7.7 教学关简化结算（§32.4 拍板 4）：不「再玩一局」，只出「下一关」；不出清单/金额/广告/分享
@@ -1591,6 +1595,7 @@ function drawItemRow(it, x, y) {
 }
 // v5.7.7 教学关简化结算（§32.4 拍板 4）：标题 + 一句引导 + 「下一关」按钮；不出清单/金额底板/广告翻倍/分享
 function drawTutorialResult() {
+    // [LAYOUT-PLACEHOLDER] 面板 −180~+96、标题 −136、引导 −96 均为占位，待 UI §31 定稿。
     const rb = resultButtons();
     const panelBottom = rb[rb.length - 1].y + rb[rb.length - 1].h + 16;   // v5.8.2：+96
     // v5.8.2 U14：面板收紧（原 −200 ~ +180 高 380，中段空 208）；现 −180 ~ +96 高 276
@@ -1601,6 +1606,7 @@ function drawTutorialResult() {
     resultButtons().forEach(b => drawButton(b, !!b.primary));
 }
 function drawResult() {
+    // [LAYOUT-PLACEHOLDER] 标题 −168 / 副标 −138 / 提示 −122 / 清单起点 −92 行距 30 / 金额板 +40~+96 / 最佳 +112 —— 均为占位，待 UI §31 定稿。
     // v5.6.2 BUG-011：结算页独立不透明底，不再透出 game HUD/棋盘
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     if (isTutorialResult()) { drawTutorialResult(); return; }   // v5.7.7

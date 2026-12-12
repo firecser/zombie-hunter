@@ -112,7 +112,7 @@ ok(/if \(x >= 14 && x <= 102\) \{ scene = 'menu'; return; \}/.test(txt) && /draw
 ok(/function makeShareCard/.test(txt) && /off\.width = 500; off\.height = 400/.test(txt) && /imageUrl: imageUrl/.test(txt), "BUG-008 离屏5:4分享成就图");
 ok(/function guaranteeColor/.test(txt) && /const rc = guaranteeColor\(rate\)/.test(txt), "BUG-009 保底数字与条同档三色");
 ok(/function menuSafeRight/.test(txt) && /measureText\(coinText\)\.width \+ 18/.test(txt), "BUG-010 胶囊安全区+钻石动态间距");
-ok(/function drawResult\(\) \{\s*\/\/ v5\.6\.2 BUG-011/.test(txt) && !/function drawResult\(\) \{\s*drawGame\(\)/.test(txt), "BUG-011 结算不透明底");
+ok(/function drawResult\(\) \{[\s\S]{0,400}?ctx\.fillRect\(0, 0, screenWidth, screenHeight\);/.test(txt) && !/function drawResult\(\) \{\s*drawGame\(\)/.test(txt), "BUG-011 结算不透明底（v5.8.3：断言改为查实际绘制，不再依赖紧邻注释）");
 ok(/function failAd/.test(txt) && /failAd\('onError'\)/.test(txt) && /function trackTapDiag/.test(txt), "BUG-013 广告异常状态清理+触摸诊断");
 console.log('== v5.6.2 新增：真机缺陷修复 ==');
 
