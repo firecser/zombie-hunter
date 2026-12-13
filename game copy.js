@@ -275,7 +275,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.6',    developer: '郭晓宇',
+    version: '5.8.7',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -1179,7 +1179,7 @@ function dailyChest() {
     }, 'daily_chest');
 }
 function resultTap(x, y) {
-    const L = resultLayout();
+    const L = isTutorialResult() ? tutorialLayout() : resultLayout();
     // 右上角 ×（v5.8.6 A 方案：返回主界面移出按钮组，热区 44×44 在面板右上）
     if (L.close && x >= L.close.x && x <= L.close.x + L.close.w && y >= L.close.y && y <= L.close.y + L.close.h) {
         scene = 'menu'; return;
@@ -1724,7 +1724,6 @@ function resultNextLevel() {
     return Math.max(1, Number(player.level) || 1);
 }
 function resultButtonDefs(compact) {
-    if (isTutorialResult()) return [{ key: 'next', label: '下一关 · ' + levelCfg(2).name, kind: 'primary' }];
     const list = [];
     const nxt = resultNextLevel();
     if (nxt > 0) list.push({ key: 'next', label: '下一关 · ' + levelCfg(nxt).name, kind: 'primary' });
@@ -1758,18 +1757,16 @@ function resultLayout() {
     const G_LIST = compact ? 10 : 12;
     const G_BTN = compact ? 10 : 16, BTNH = compact ? 44 : 48, GAPB = compact ? 8 : 10;
 
-    const tut = isTutorialResult();
     const btns = resultButtonDefs(compact), NBTN = btns.length;
-    const rec = !tut && !!(outcome && outcome.newBest);
-    const hintOn = !tut && resultMode() === 'lose';
-    const moneyOn = !tut, listOn = !tut;
-    const totalItems = listOn ? runItems.length : 0;
+    const rec = !!(outcome && outcome.newBest);
+    const hintOn = resultMode() === 'lose';
+    const totalItems = runItems.length;
 
     const heightOf = (rows, over) => PADT + SEAL + G_SEAL + TITLEH + G_SUB + SUBH
         + (rec ? G_REC + RECH : 0)
-        + (moneyOn ? G_MON + MONH : 0)
+        + G_MON + MONH
         + (hintOn ? G_HINT + HINTH : 0)
-        + (listOn ? G_LIST : 0)
+        + G_LIST
         + rows * R_ROW_H + (over ? R_OVER_H : 0)
         + G_BTN + NBTN * BTNH + (NBTN - 1) * GAPB + PADT;
 
@@ -1787,11 +1784,11 @@ function resultLayout() {
     const subB = y + 13;      y += SUBH;
     let recB = 0;
     if (rec) { y += G_REC; recB = y + 11; y += RECH; }
-    let monY = 0;
-    if (moneyOn) { y += G_MON; monY = y; y += MONH; }
+    y += G_MON;
+    const monY = y;          y += MONH;
     let hintB = 0;
     if (hintOn) { y += G_HINT; hintB = y + 13; y += HINTH; }
-    if (listOn) y += G_LIST;
+    y += G_LIST;
     const listY = y;          y += rows * R_ROW_H + (over ? R_OVER_H : 0);
     y += G_BTN;
     const btnY = y;
@@ -1800,10 +1797,10 @@ function resultLayout() {
     const rects = btns.map((b, i) => ({ key: b.key, label: b.label, kind: b.kind,
         x: BX, y: btnY + i * (BTNH + GAPB), w: BW, h: BTNH }));
     // 右上角 ×：中心距面板右/上边 22（与九宫格 22 边框对齐），热区 44×44（红线 2 下限）
-    const close = tut ? null : { x: PX + PW - 44, y: PY, w: 44, h: 44, cx: PX + PW - 22, cy: PY + 22 };
-    return { compact, PW, PX, IN, CW, Hmax, PH, PY, rows, over, totalItems, rec, hintOn, moneyOn, listOn,
+    const close = { x: PX + PW - 44, y: PY, w: 44, h: 44, cx: PX + PW - 22, cy: PY + 22 };
+    return { compact, PW, PX, IN, CW, Hmax, PH, PY, rows, over, totalItems, rec, hintOn,
              sealY, titleB, subB, recB, monY, MONH, hintB, listY, btnY, BTNH, BW, BX, btns: rects,
-             close, mode: resultMode(), NBTN, tut };
+             close, mode: resultMode(), NBTN };
 }
 // 金额板三态语义：主金额一律「实际到手」，次行放丢失/加成的解释（与设计稿样本数字不同，见 §41.2）
 function resultMoneyLine() {
@@ -1831,6 +1828,85 @@ function clipToWidth(text, maxW, size, weight) {
     let s = String(text);
     while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
     return s + '…';
+}
+// 面板框（B / C 共用）：九宫格 22/22/22/22。四角铜钉、内衬线、1.5px 金边全在 22 边框内，
+// 所以纵向拉伸只让中段渐变变缓，不会把角钉拉成椭圆（slices_C@v2 §3）。
+function drawPanelFrame(PX, PY, PW, PH) {
+    if (drawSlice9('panel_card', PX, PY, PW, PH, 22, 22, 22, 22)) return;
+    ctx.fillStyle = alpha('#22291F', 0.985); rr(PX, PY, PW, PH, 4); ctx.fill();
+    ctx.strokeStyle = alpha(PAL.bronze, 0.70); ctx.lineWidth = 1.5;
+    rr(PX + 0.75, PY + 0.75, PW - 1.5, PH - 1.5, 4); ctx.stroke();
+}
+// 标题 + 92 金线 + 朱砂菱形（B / C 同一语言；菱形失败态 50%）
+function drawPanelTitle(cx, baseY, text, maxW, diamondAlpha) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.98);
+    ctx.fillText(clipToWidth(text, maxW, 24, 'bold'), cx, baseY);
+    ctx.fillStyle = alpha(PAL.bronze, 0.42); ctx.fillRect(cx - 46, baseY + 9, 92, 1);
+    ctx.save(); ctx.translate(cx, baseY + 9.5); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = alpha(PAL.cinnabar, diamondAlpha); ctx.fillRect(-2, -2, 4, 4); ctx.restore();
+}
+// ── C 侧：教学关结算（elements_C@v1 / adapt_C@v1）────────────────────────────
+// 与 B 的差别只有一条：C 的内容固定（3 个元素），高度写死 314；B 必须伸缩。
+// 面板宽 min(296, W−40)、顶部 238 + SAFE×0.5（视觉重心略高于几何中心），大屏不拉宽。
+const C_PH = 314;
+function tutorialLayout() {
+    const SAFE = Math.max(0, HUD_DY);
+    const PW = Math.min(296, screenWidth - 40), PX = (screenWidth - PW) / 2;
+    const PH = C_PH;
+    // C §4 只给了「238 + SAFE×0.5」，没给底兜底。320×568 + 状态栏时 238+10+314=562 会贴到 Home 条，
+    // 所以这里夹一层上限：面板底必须 ≤ H−34−16。375 及以上永远取到 238，行为与稿一致。
+    const PY = Math.min(238 + SAFE * 0.5, screenHeight - 34 - PH - 16);
+    const BW = Math.min(240, PW - 56), BX = (screenWidth - BW) / 2;
+    // 纵向累加：28 + 72 + 16 + 32 + 10 + 56 + 22 + 48 + 30 = 314（elements_C §3 同值）
+    const sealY   = PY + 28;
+    // 以下全部取母版 source/layout_C@v1.html 的原值（不自行推算，否则会和设计稿差 2–9px）
+    const titleB  = PY + 138;                    // 标题块顶 354（PY+116）+ 22
+    const ruleTop = PY + 158;                    // 规则块顶 396
+    const sepTop  = ruleTop - 9;                 // 上分隔线 387：与标题饰线（titleB+9=147）只差 2，视觉上是一条带亮段的线
+    const sepBot  = ruleTop + 56 + 8;            // 下分隔线 452+8
+    const rule1Y  = ruleTop + 14;                // 行块中心（母版基线 415 − 半行距）
+    const rule2Y  = rule1Y + 28;
+    const btn = { key: 'next', label: '下一关 · ' + levelCfg(2).name, kind: 'primary',
+                  x: BX, y: ruleTop + 56 + 22, w: BW, h: 48 };
+    return { tut: true, compact: false, PW, PX, PH, PY, rows: 0, over: false, totalItems: 0, listOn: false,
+             moneyOn: false, rec: false, hintOn: false, NBTN: 1, btns: [btn], close: null,
+             sealY, titleB, ruleTop, sepTop, sepBot, rule1Y, rule2Y, btn,
+             mode: 'tut', BW, BX, btnY: btn.y, BTNH: 48, listY: 0, monY: 0, MONH: 0, recB: 0, hintB: 0, IN: 24, CW: PW - 48 };
+}
+// 一条规则：行首菱形 9.6 + 14px 文字，关键词青铜金、其余宣纸（C §5：只用颜色强调，不加粗）
+function drawRuleRow(y, markX, textX, parts) {
+    ctx.save(); ctx.translate(markX, y); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = alpha(PAL.bronze, 0.80); ctx.fillRect(-3.4, -3.4, 6.8, 6.8); ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    let x = textX;
+    for (const seg of parts) {
+        ctx.font = '14px sans-serif';
+        ctx.fillStyle = seg.gold ? alpha(PAL.bronze, 0.99) : alpha(PAL.paper, 0.86);
+        ctx.fillText(seg.t, x, y);
+        x += ctx.measureText(seg.t).width;
+    }
+}
+function drawTutorialPanel() {
+    const L = tutorialLayout(), cx = screenWidth / 2;
+    // 规则块：菱形 9.6 + 距 7 + 最长一条文案，整块在面板内居中（C 的 375 坐标 130/147 是它的结果，不是常量）
+    ctx.font = '14px sans-serif';
+    const ruleTextW = Math.max(ctx.measureText('点中骷髅怪掉宝').width, ctx.measureText('踩空耗行动力').width);
+    const ruleW = ruleTextW + 9.6 + 7;
+    const ruleX = L.PX + (L.PW - ruleW) / 2;
+    // C1：全屏遮罩 玄黑 72% + 二次 18%（比 B 更沉，教学关要压掉棋盘的所有细节）
+    ctx.fillStyle = alpha(PAL.ink, 0.18); ctx.fillRect(0, 0, screenWidth, screenHeight);
+    drawPanelFrame(L.PX, L.PY, L.PW, L.PH);
+    drawResultSeal(L);
+    drawPanelTitle(cx, L.titleB, '教学完成！', L.PW - 48, 0.85);
+    // 两条分隔线 244×1（青铜金 16%）：上条与标题饰线只差 2px，合成「一条带亮段的线」（母版同值）
+    ctx.fillStyle = alpha(PAL.bronze, 0.16);
+    ctx.fillRect(L.PX + 26, L.sepTop, L.PW - 52, 1);
+    drawRuleRow(L.rule1Y, ruleX + 4.8, ruleX + 16.6, [{ t: '点中' }, { t: '骷髅怪', gold: true }, { t: '掉宝' }]);
+    drawRuleRow(L.rule2Y, ruleX + 4.8, ruleX + 16.6, [{ t: '踩空耗' }, { t: '行动力', gold: true }]);
+    ctx.fillStyle = alpha(PAL.bronze, 0.16);
+    ctx.fillRect(L.PX + 26, L.sepBot, L.PW - 52, 1);
+    drawResultButton(L.btn, false);
 }
 function drawResultSeal(L) {
     const cx = screenWidth / 2, cy = L.sealY + 36;
@@ -1881,36 +1957,24 @@ function drawResultClose(C) {
     ctx.restore();
 }
 function drawResult() {
-    const L = resultLayout();
     // v5.6.2 BUG-011：结算页独立不透明底（与主界面同一张背景 + 72% 玄黑压暗），不再透出 game HUD/棋盘
     drawMenuBg();
     ctx.fillStyle = alpha(PAL.ink, 0.72); ctx.fillRect(0, 0, screenWidth, screenHeight);
     // 踩雷的骷髅形象补绘在遮罩之上（失败瞬间的信息不能被吞掉）
     if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
-
-    // ── 面板：九宫格（四角铜钉与内衬线都在 22 边框内，纵向拉伸只让渐变变缓）
-    if (!drawSlice9('panel_card', L.PX, L.PY, L.PW, L.PH, 22, 22, 22, 22)) {
-        ctx.fillStyle = alpha('#22291F', 0.985); rr(L.PX, L.PY, L.PW, L.PH, 4); ctx.fill();
-        ctx.strokeStyle = alpha(PAL.bronze, 0.70); ctx.lineWidth = 1.5;
-        rr(L.PX + 0.75, L.PY + 0.75, L.PW - 1.5, L.PH - 1.5, 4); ctx.stroke();
-    }
+    // v5.8.7：教学关走 C 侧独立版式（铭牌：徽记+标题+两条规则+一颗按钮），其余走 B 侧
+    if (isTutorialResult()) { drawTutorialPanel(); return; }
+    const L = resultLayout();
     const cx = screenWidth / 2;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 
-    // ── 结印
+    drawPanelFrame(L.PX, L.PY, L.PW, L.PH);
     drawResultSeal(L);
-
-    // ── 标题（24px/700 宣纸 98%）+ 92 金线 + 朱砂菱形
-    const title = L.tut ? '教学完成！' : (L.mode === 'evac' ? '撤离成功' : (L.mode === 'clear' ? '清剿完成' : '被骷髅怪抢了'));
-    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.98);
-    ctx.fillText(clipToWidth(title, L.CW, 24, 'bold'), cx, L.titleB);
-    ctx.fillStyle = alpha(PAL.bronze, 0.42); ctx.fillRect(cx - 46, L.titleB + 9, 92, 1);
-    ctx.save(); ctx.translate(cx, L.titleB + 9.5); ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = alpha(PAL.cinnabar, L.mode === 'lose' ? 0.5 : 0.85); ctx.fillRect(-2, -2, 4, 4); ctx.restore();
+    drawPanelTitle(cx, L.titleB, L.mode === 'evac' ? '撤离成功' : (L.mode === 'clear' ? '清剿完成' : '被骷髅怪抢了'),
+                   L.CW, L.mode === 'lose' ? 0.5 : 0.85);
 
     // ── 副标题（13px 宣纸 62%）
-    const sub = L.tut ? '点中骷髅怪掉宝，踩空耗行动力'
-        : (CD().name + ' · ' + elapsed + 's · ' + foundCount + '/' + totalSkulls + ' 只');
+    const sub = CD().name + ' · ' + elapsed + 's · ' + foundCount + '/' + totalSkulls + ' 只';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.62);
     ctx.fillText(clipToWidth(sub, L.CW, 13, ''), cx, L.subB);
 
@@ -1926,7 +1990,7 @@ function drawResult() {
     }
 
     // ── 金额板（玄黑 72%→52% 竖向渐变 + 1px 青铜金 18% 描边，圆角 4）
-    if (L.moneyOn) {
+    {   // 金额板
         const mx = L.PX + L.IN, mw = L.CW, mIn = 14;
         const mg = ctx.createLinearGradient(0, L.monY, 0, L.monY + L.MONH);
         mg.addColorStop(0, alpha(PAL.ink, 0.72)); mg.addColorStop(1, alpha(PAL.ink, 0.52));
@@ -1968,7 +2032,7 @@ function drawResult() {
     }
 
     // ── 战利品清单（1–4 行，无底纹；三列定宽右锚，箭头有固定槽不随价格漂）
-    if (L.listOn) {
+    {   // 战利品清单
         const C_NOW = 90, C_ARR = 12, C_OLD = 78, mIn = 14;
         const IN_R = L.PX + L.IN + L.CW - mIn;
         const showOld = (L.CW - 28 - C_NOW - C_ARR - C_OLD) >= 52;

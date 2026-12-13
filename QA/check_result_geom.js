@@ -31,10 +31,11 @@ for (const file of process.argv.slice(2)) {
     if (L.PY + L.PH > H - 32 + 0.5) bad.push(`面板底 ${(L.PY + L.PH).toFixed(1)} > ${H - 32}`);
     if (L.PX < 12) bad.push(`面板左 ${L.PX.toFixed(1)} < 12`);
 
-    // ② 面板高 = 最后一颗按钮底 + PADT（内容驱动，不多不少）
+    const padB = L.tut ? 30 : (L.compact ? 12 : 18);   // C 稿底部留白 30，B 是 PADT
+    // ② 面板高 = 最后一颗按钮底 + 底部内边距（内容驱动，不多不少）
     if (L.btns.length) {
         const last = L.btns[L.btns.length - 1];
-        const cap = last.y + last.h + (L.compact ? 12 : 18);
+        const cap = last.y + last.h + padB;
         if (Math.abs(cap - (L.PY + L.PH)) > 0.6) bad.push(`面板高与内容不符：cap=${cap.toFixed(1)} PH 底=${(L.PY + L.PH).toFixed(1)}`);
     }
 
@@ -48,7 +49,7 @@ for (const file of process.argv.slice(2)) {
             const gap = b.y - (L.btns[i - 1].y + L.btns[i - 1].h);
             if (gap < 8 - 0.01) bad.push(`按钮间距 ${gap.toFixed(1)} < 8`);
         }
-        const bottom = b.y + b.h + (L.compact ? 12 : 18);
+        const bottom = b.y + b.h + padB;
         if (Math.abs(bottom - (L.PY + L.PH)) > 0.6 && i === L.btns.length - 1) bad.push(`末颗按钮底 ${bottom.toFixed(1)} ≠ 面板底`);
     }
 

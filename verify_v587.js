@@ -1,4 +1,4 @@
-// verify_v586.js — v5.8.6 B 侧结算面板（承接 verify_v585 全部项）// 真机第 4 批 U10/U12/U17 修复（承接 verify_v579 全部项）
+// verify_v587.js — v5.8.7 C 侧教学结算（承接 verify_v586 全部项）// 真机第 4 批 U10/U12/U17 修复（承接 verify_v579 全部项）
 // 新增：顶部安全区（hudTopInset/HUD_DY 全覆盖 + cellAt/computeCellSize 同源）、
 //       战利品件数用绘制同字体测量、图鉴未获得只给问号（价格与品质线索保留）。
 // 用法：node verify_v580.js ["game copy.js"|"game.js"]
@@ -71,7 +71,7 @@ ok(/if \(fw >= BAR_END \* 2 \+ 4\)/.test(txt) && /rr\(L\.x \+ BAR_PAD, L\.y \+ B
 console.log('== B1 通用件接线（v5.3.0 承接）==');
 ok(/const st = b\.disabled \? 'disable' : \(pressedLabel === b\.label \? 'press' : 'normal'\);/.test(txt), '按钮 normal/press/disable 三态');
 ok(/drawSlice9\(img, b\.x, b\.y, b\.w, b\.h, 16, 12, 16, 16\)/.test(txt), '按钮九宫格 16/12/16/16');
-ok(/drawSlice9\('panel_card', L\.PX, L\.PY, L\.PW, L\.PH, 22, 22, 22, 22\)/.test(txt), '结算面板走 panel_card 九宫格 22/22/22/22（宽高都由 resultLayout 给，无死坐标）');
+ok(/function drawPanelFrame\(PX, PY, PW, PH\) \{/.test(txt) && /drawSlice9\('panel_card', PX, PY, PW, PH, 22, 22, 22, 22\)/.test(txt), '面板框抽成 drawPanelFrame（B/C 共用同一张 panel_card，九宫格 22/22/22/22）');
 ok(/mg\.addColorStop\(0, alpha\(PAL\.ink, 0\.72\)\); mg\.addColorStop\(1, alpha\(PAL\.ink, 0\.52\)\)/.test(txt) && /strokeStyle = alpha\(PAL\.bronze, 0\.18\)/.test(txt), '金额板改为程序化：玄黑 72%→52% 竖向渐变 + 1px 青铜金 18% 描边（宽随面板 CW，不另出图）');
 ok(!/loot_row_hl|'loot_row'/.test((txt.match(/function drawResult\(\)[\s\S]*?\n\}/) || [''])[0]), '战利品行不再用底板切图（红线：4 行不能画成连续底纹）');
 ok(/drawSlice9\('panel_popup', screenWidth \/ 2 - 170, screenHeight \/ 2 - 146, 340, 350, 12, 12, 12, 12\)/.test(txt), '补给弹层 panel_popup');
@@ -221,10 +221,10 @@ ok(/loadMenuBg\(\);/.test(txt) && /function drawMenuBg\(\)/.test(txt), '背景�
 ok(/const ir = menuBgImg\.width \/ menuBgImg\.height, sr = screenWidth \/ screenHeight/.test(txt), '背景图 cover 居中裁切（不变形）');
 ok(!/bg_main:\s*'images\/ui/.test(txt), '背景图未混入 UI_SLICES 主循环（避免 onerror 日志）');
 ok(/function isTutorialResult\(\) \{ return curMode === 'level' && curLevel === 1; \}/.test(txt), '教学关结算判定（cashout 路径同覆盖）');
-ok(/if \(isTutorialResult\(\)\) return \[\{ key: 'next', label: '下一关 · ' \+ levelCfg\(2\)\.name, kind: 'primary' \}\];/.test(txt), '教学关结算只出「下一关」单按钮（关卡名从 levelCfg 取，不写死「村口猎场」）');
+ok(/const btn = \{ key: 'next', label: '下一关 · ' \+ levelCfg\(2\)\.name, kind: 'primary',/.test(txt) && /NBTN: 1, btns: \[btn\], close: null/.test(txt), 'C 侧只出一颗「下一关」按钮（关卡名取 levelCfg），且不出 ×');
 ok(/const tgt = isTutorialResult\(\) \? 2 : Math\.max\(1, player\.level\);/.test(txt) && /if \(player\.level < tgt\) \{ player\.level = tgt;/.test(txt), 'next 目标推导：教学关 2 / 关卡模式 player.level（endGame 已 ++），解锁进度仍兜底');
-ok(!/function drawTutorialResult/.test(txt) && /const tut = isTutorialResult\(\);/.test(txt) && /const moneyOn = !tut, listOn = !tut;/.test(txt), '教学关不再走独立函数：同一 resultLayout 用 tut 关掉金额板/清单（一份版式，两条内容分支）');
-ok(/const rec = !tut && !!\(outcome && outcome\.newBest\);/.test(txt) && /const hintOn = !tut && resultMode\(\) === 'lose';/.test(txt), '教学关不出破纪录/失败提示（rec 与 hintOn 都被 tut 关掉）');
+ok(/function tutorialLayout\(\) \{/.test(txt) && /if \(isTutorialResult\(\)\) \{ drawTutorialPanel\(\); return; \}/.test(txt), '教学关走 C 侧独立 tutorialLayout（内容固定、高度写死 314），B 的 resultLayout 不再兼管');
+ok(!/tut \?/.test((txt.match(/function resultLayout\(\)[\s\S]*?\n\}/) || [''])[0]), 'B 的 resultLayout 里已无 tut 分支（避免两套教学关逻辑并存）');
 ok(/const R_ROW_H = 26, R_LIST_MAX = 4, R_OVER_H = 20;/.test(txt), 'B 侧清单：行高 26（13px 字 + 上下 6.5）/ 最多 4 行 / 溢出段 20');
 ok(/while \(rows > 0 && heightOf\(rows, rows < totalItems\) > Hmax\) rows--;/.test(txt), '清单行数按可用高自动降级（不缩字号、不缩按钮）');
 ok(/while \(ctx\.measureText\(M\.main\)\.width > mainMax && ms > 18\)/.test(txt), '主金额超宽先降字号到 18（关键数字下限 15），不截断数字');
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.8\.6'/.test(txt), 'GAME_INFO.version = 5.8.6');
+ok(/version: '5\.8\.7'/.test(txt), 'GAME_INFO.version = 5.8.7');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -405,7 +405,7 @@ ok(/const heightOf = \(rows, over\) =>/.test(txt) && /while \(rows > 0 && height
     ok(H === 522, '375 基准组合面板高 522（与 elements_B §1 的逐段校验同值）');
 })();
 // × 出口
-ok(/const close = tut \? null : \{ x: PX \+ PW - 44, y: PY, w: 44, h: 44, cx: PX \+ PW - 22, cy: PY \+ 22 \};/.test(txt), '右上角 × 热区 44×44（红线 2 下限），中心距面板右/上边 22；教学关不出 ×');
+ok(/const close = \{ x: PX \+ PW - 44, y: PY, w: 44, h: 44, cx: PX \+ PW - 22, cy: PY \+ 22 \};/.test(txt), '右上角 × 热区 44×44（红线 2 下限），中心距面板右/上边 22');
 ok(/if \(L\.close && x >= L\.close\.x && x <= L\.close\.x \+ L\.close\.w/.test(txt), '× 的点击判定取 resultLayout（不与绘制各写一套）');
 ok(!/\{ key: 'menu'/.test(txt), '「返回主界面」已移出按钮组（A 方案：省 52，320 极限组合清单回到 2 行）');
 // 清单三列与 showOld
@@ -435,7 +435,7 @@ ok(/guarPct: 100/.test(txt) && /guarPct: -1/.test(txt), '保底色档位跟随�
     }
     ok(bad === 0, 'B 侧 3 张切图 @2x 尺寸正确且与入库基线逐字节一致');
 })();
-ok(/drawSlice9\('panel_card', L\.PX, L\.PY, L\.PW, L\.PH, 22, 22, 22, 22\)/.test(txt), '面板九宫格 22/22/22/22（四角铜钉与内衬线都在边框内，拉伸不裂）');
+ok((txt.match(/drawPanelFrame\(/g) || []).length >= 3, 'drawPanelFrame 被 B 与 C 两条路径同调（面板不出现两套画法）');
 ok(/drawSlice\(fail \? 'seal_fail' : 'seal_teach', cx - 36, L\.sealY, 72, 72\)/.test(txt), '结印整图 72×72（图内 4 透明边，视觉 64），成功/失败同几何');
 ok(/if \(ad\) \{ ctx\.fillStyle = alpha\(PAL\.bronze, 0\.07\)/.test(txt), '广告按钮复用 outline 图 + 代码叠金 7%（不另出第 4 张图）');
 ok(/compact \? 14 : 15/.test(txt), '按钮字号 15（标准）/ 14（紧凑），均 ≥ 红线 7 的 13');
@@ -445,6 +445,35 @@ ok(/if \(curMode !== 'level' \|\| !gameOverWin \|\| \(outcome && outcome\.cashou
 ok(/if \(!compact && runValue > 0 && player\.shareCount < 3\)/.test(txt), '紧凑档不出分享：52px 会吃掉 320 极限组合的清单行数（已在 UI §41.3 请裁定）');
 ok(/const guarW = M\.guar \? \(ctx\.measureText\(M\.guar\)\.width \+ 14\) : 0;/.test(txt), '次行宽度按右侧文本实际占位让位（写死 120 会把「撤离手续费 ¥120.00万」截断）');
 ok(/const fail = L\.mode === 'lose';/.test(txt), '只有「被抢」用淡印；撤离与清剿都是印已落成');
+console.log('== v5.8.7 新增：C 侧教学结算（铭牌版式）==');
+ok(/const C_PH = 314;/.test(txt), 'C 面板高写死 314（elements_C §3 明确：本屏只有一种状态，与 B 必须伸缩的区别就在这）');
+ok(/const PW = Math\.min\(296, screenWidth - 40\)/.test(txt), 'C 面板宽 min(296, W−40)（大屏不拉宽，否则像公告横幅）');
+(function () {
+    const PW = w => Math.min(296, w - 40);
+    const BW = w => Math.min(240, PW(w) - 56);
+    const okAll = [320, 375, 428, 480].map(w => [PW(w), BW(w), (w - PW(w)) / 2]);
+    // 320→280/224/20 · 375→296/240/39.5 · 428→296/240/66 · 480→296/240/92
+    const want = '280,224,20|296,240,39.5|296,240,66|296,240,92';
+    ok(okAll.map(a => a.join()).join('|') === want, 'C 四档宽：面板 280/296、按钮 224/240、左边距 20/39.5/66/92 全对');
+})();
+ok(/const PY = Math\.min\(238 \+ SAFE \* 0\.5, screenHeight - 34 - PH - 16\);/.test(txt), 'C 面板顶 = min(238 + SAFE×0.5, H−34−PH−16)：原稿没给底兜底，320+状态栏会压到 Home 条，这里夹了一层');
+(function () {
+    const py = (H, SAFE) => Math.min(238 + SAFE * 0.5, H - 34 - 314 - 16);
+    ok([py(812, 0), py(568, 0), py(568, 20), py(926, 0)].join() === [238, 204, 204, 238].join(),
+       'C 的 PY 四档：812→238（与稿同值）、568→204（被底兜底夹住）、568+安全区 20→204、926→238');
+})();
+(function () {
+    const H = 28 + 72 + 16 + 32 + 10 + 56 + 22 + 48 + 30;
+    ok(H === 314, 'C 的段累加 28+72+16+32+10+56+22+48+30 = 314（与 elements_C §3 同值）');
+})();
+ok(/const titleB  = PY \+ 138;/.test(txt) && /const ruleTop = PY \+ 158;/.test(txt) && /const sepTop  = ruleTop - 9;/.test(txt) && /const sepBot  = ruleTop \+ 56 \+ 8;/.test(txt),
+   'C 的四个纵向锚点取母版原值（titleB +138 / ruleTop +158 / 上分隔线 −9 / 下分隔线 +64），不自行推算');
+ok(/const rule1Y  = ruleTop \+ 14;/.test(txt) && /const rule2Y  = rule1Y \+ 28;/.test(txt), '两条规则行高 28（14px 字 ×2.0 的铭牌松度）');
+ok(/const ruleTextW = Math\.max\(ctx\.measureText\('点中骷髅怪掉宝'\)\.width, ctx\.measureText\('踩空耗行动力'\)\.width\);/.test(txt) && /const ruleX = L\.PX \+ \(L\.PW - ruleW\) \/ 2;/.test(txt),
+   '规则块按「菱形 + 距 7 + 最长文案」在面板内居中（不写死 130/147，320 上不会整体偏右）');
+ok(/\{ t: '骷髅怪', gold: true \}/.test(txt) && /\{ t: '行动力', gold: true \}/.test(txt), '关键词只用颜色强调、不加粗（C §5：14px 合成粗体会糊成一团）');
+ok(/ctx\.fillStyle = alpha\(PAL\.ink, 0\.18\); ctx\.fillRect\(0, 0, screenWidth, screenHeight\);/.test(txt), 'C1 遮罩在 B 的 72% 之上再叠 18%（教学关要压掉棋盘所有细节）');
+ok(/drawResultButton\(L\.btn, false\)/.test(txt) && /const btn = \{ key: 'next'/.test(txt), 'C 的按钮复用 drawResultButton（plaque 240×48，字号 15 非紧凑档）');
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

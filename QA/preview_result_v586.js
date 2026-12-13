@@ -176,7 +176,7 @@ ${bgBlock}
 ${palBlock}
 ${resultBlock}
 drawResult();
-__out(resultLayout());
+__out(isTutorialResult() ? tutorialLayout() : resultLayout());
 `;
 const names = ['__ctx', '__out', '__imgs', '__bg', '__huddy', '__W', '__H', '__player', '__rv', '__ri', '__outcome', '__gow',
     '__cm', '__cl', '__fc', '__ts', '__el', '__pl', '__dg', '__q', '__fmt', '__lvl', '__cd'];
