@@ -5,6 +5,7 @@
       {"type": "folder", "value": "tests"},
       {"type": "folder", "value": "scripts"},
       {"type": "folder", "value": "docs"},
+      {"type": "folder", "value": "QA"},
       {"type": "folder", "value": ".vscode"},
       {"type": "folder", "value": ".workbuddy"},
       {"type": "folder", "value": "generated-images"},

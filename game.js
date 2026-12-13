@@ -62,6 +62,47 @@ function hudTopInset() {
 const HUD_TOP = hudTopInset();
 const HUD_DY = HUD_TOP - 30;   // 相对旧基线 30 的下移量；浏览器下为 0
 
+// ==================== v5.8.4 E1：版式单一真源（UI 定稿 layout_A@v2 / elements_A@v2）====================
+// 依据：UI 文档 §36.7 + `UI/正式UI/layout/A_v1/elements_A@v2.md`（375×812 基准，坐标相对屏幕左上）。
+// 规矩：凡「条 / 标签列 / 数值列 / 棋盘原点 / 底部三槽」的位置与尺寸只允许从这里取值，
+// 绘制与点击判定必须调同一函数 —— 上一轮出现过的「绘制改了、cellAt 没改」就是靠这条堵住的。
+// 所有值由设计师给定，工程侧只做机型推导，不自行调版式（红线：布局归 UI）。
+const HUD_L = 14;              // 左右安全边距（红线 9：12–20，取 14）
+const HUD_LABEL_W = 56;        // 标签列宽（4 字 ×13px = 52，系统字体跨平台最宽 +4%）
+const HUD_LABEL_GAP = 10;      // 标签 → 条
+const HUD_VAL_W = 42;          // 数值列宽（`100%` / `114` / `999` 最宽 ≈38，固定才能让条右端不抖）
+const HUD_VAL_GAP = 8;         // 条 → 数值
+const BAR_H = 16;              // 条高（@2x 下 32 物理像素 1:1，端头半径 8 落整数）
+const BAR_PAD = 1;             // 填充相对槽的内缩（elements_A@v2 A16/A20「内缩 1」；不内缩会把槽的 1px 金边整条盖掉）
+const BAR_END = 8;             // 填充九宫格端头（= 条高/2）
+const HUD_ROWS = { r1: 8, r2: 44, r3: 72, r4: 102, r5: 132, rule: 162, blockH: 176, board: 172 };
+const HUD_H = { r1: 32, r2: 24, r3: 26, r4: 26, r5: 26 };
+const BOTTOM_SAFE = 34;        // 底部安全区（红线 2，Home 条）
+const OPBAR_H = 72;            // 底栏高（44 + 上下 14）
+const OP_BTN_W = 76, OP_BTN_H = 44;   // 返回 / 撤离
+const OP_INS_H = 48, OP_INS_MAX = 96; // 洞察（主行动，尺寸差 = 权重差）
+// 条布局：y 为行顶，条在行内垂直居中
+function barLayout(rowTop) {
+    const x = HUD_L + HUD_LABEL_W + HUD_LABEL_GAP;
+    const w = Math.max(24, screenWidth - HUD_L - HUD_LABEL_W - HUD_LABEL_GAP - HUD_VAL_GAP - HUD_VAL_W - HUD_L);
+    return { x: x, w: w, y: rowTop + (HUD_H.r4 - BAR_H) / 2, h: BAR_H, labelX: HUD_L, labelW: HUD_LABEL_W, valRight: screenWidth - HUD_L };
+}
+// 棋盘原点：HUD 块底 164 + 8 间隙（块内相对位置固定，整块随安全区下移）
+function boardTop() { return HUD_ROWS.board + HUD_DY; }
+function boardLeft() { return 12; }
+// 底部操作条三槽：绘制与点击同一来源（320 屏洞察收 92 换回 24 的破坏性间距）
+function opBarLayout() {
+    const top = screenHeight - BOTTOM_SAFE - OPBAR_H;
+    const insW = Math.min(OP_INS_MAX, screenWidth - 2 * HUD_L - OP_BTN_W * 2 - 24 * 2);
+    const gap = (screenWidth - 2 * HUD_L - OP_BTN_W * 2 - insW) / 2;
+    return {
+        top: top,
+        back:    { x: HUD_L, y: top + (OPBAR_H - OP_BTN_H) / 2, w: OP_BTN_W, h: OP_BTN_H },
+        insight: { x: HUD_L + OP_BTN_W + gap, y: top + (OPBAR_H - OP_INS_H) / 2, w: insW, h: OP_INS_H },
+        leave:   { x: screenWidth - HUD_L - OP_BTN_W, y: top + (OPBAR_H - OP_BTN_H) / 2, w: OP_BTN_W, h: OP_BTN_H }
+    };
+}
+
 // ==================== B1 冻结切图接入（v5.3.0 · 20 项全部冻结，规格见 UI/正式UI/slices/B1切图参数表_v1.md）====================
 // 切图均为透明底 @2x，逻辑坐标 = PNG 坐标 ÷ 2；未加载完成时一律走原程序化绘制兜底（fallback），任何环境可跑。
 const UI_SLICES = {
@@ -73,12 +114,21 @@ const UI_SLICES = {
     btn_s_normal:  'images/ui/ui_common_btn_secondary_normal@v1.png', // 112×56 逻辑，九宫格 16/12/16/16
     btn_s_press:   'images/ui/ui_common_btn_secondary_press@v1.png',
     btn_s_disable: 'images/ui/ui_common_btn_secondary_disable@v1.png',
-    bar_track:     'images/ui/ui_battle_bar_track@v1.png',            // 32×16 逻辑，九宫格 4/2/4/2（内容带纵向 4..12）
-    bar_ap_normal: 'images/ui/ui_battle_bar_ap_normal@v1.png',        // 行动力填充·常态绿（sp≥25%）
-    bar_ap_warn:   'images/ui/ui_battle_bar_ap_warn@v1.png',          // 行动力填充·警示红（sp<25%）
-    bar_guarantee_r: 'images/ui/ui_battle_bar_guarantee_r@v1.png',    // 保底填充·红档（rate≤33%）
-    bar_guarantee_y: 'images/ui/ui_battle_bar_guarantee_y@v1.png',    // 保底填充·黄档（33%<rate≤66%）
-    bar_guarantee_g: 'images/ui/ui_battle_bar_guarantee_g@v1.png',    // 保底填充·绿档（rate>66%）
+    // v5.8.4 A 侧换图（UI §37 / slices_A@v2）：满出血 16 高 + 九宫格 8/1/8/1。
+    // @v2 那 5 张是「8 高色带居中放在 16 高盒里」（实测不透明行仅 8–23 行），按 16 画只会得到 8 高细条，故整批换版。
+    bar_track:     'images/ui/ui_battle_bar_track@v2.png',            // 32×16 逻辑，九宫格 8/1/8/1
+    bar_ap_normal: 'images/ui/ui_battle_bar_ap_normal@v3.png',        // 行动力填充·青铜金档（sp≥25%）
+    bar_ap_warn:   'images/ui/ui_battle_bar_ap_warn@v3.png',          // 行动力填充·朱砂档（sp<25%）
+    bar_guarantee_r: 'images/ui/ui_battle_bar_guarantee_r@v3.png',    // 保底填充·朱砂档（rate<40%）
+    bar_guarantee_y: 'images/ui/ui_battle_bar_guarantee_y@v3.png',    // 保底填充·青铜金档（40%≤rate<80%）
+    bar_guarantee_g: 'images/ui/ui_battle_bar_guarantee_g@v3.png',    // 保底填充·宣纸金档（rate≥80%，键名沿用 g）
+    // v5.8.4 A 侧新增：底部三槽（76×44 / 96×48 / 76×44）+ 3 枚 HUD 图标（slices_A@v2 S7–S12）
+    btn_outline:   'images/ui/ui_btn_outline@v1.png',                 // 76×44 逻辑，九宫格 12/12/12/12（返回）
+    btn_plaque:    'images/ui/ui_btn_plaque@v2.png',                  // 96×48 逻辑，九宫格 16/14/16/14（洞察，权重最高）
+    btn_danger:    'images/ui/ui_btn_danger@v1.png',                  // 76×44 逻辑，九宫格 12/12/12/12（撤离，朱砂描边无填充）
+    icon_coin:     'images/ui/icon_coin@v1.png',                      // 18×18 逻辑，整图
+    icon_gem:      'images/ui/icon_gem@v1.png',                       // 12×12 逻辑，整图
+    icon_insight:  'images/ui/icon_insight@v1.png',                   // 20×20 逻辑，整图
     money_board:   'images/ui/ui_result_money_board@v1.png',          // 200×56 逻辑，九宫格 12/12/12/12
     loot_row:      'images/ui/ui_result_loot_row@v1.png',             // 384×48 逻辑，九宫格 4/4/4/4
     loot_row_hl:   'images/ui/ui_result_loot_row_highlight@v1.png',
@@ -182,8 +232,20 @@ function drawSlice9(k, x, y, w, h, ml, mt, mr, mb) {
     const W = im.width, H = im.height;
     const l = ml * 2, t = mt * 2, r = mr * 2, b = mb * 2;
     const sw = W - l - r, sh = H - t - b;
+    if (sw <= 0 || sh <= 0) { ctx.drawImage(im, x, y, w, h); return true; }   // 源图自身不够切：整图拉伸，不静默丢图
     const dw = w - ml - mr, dh = h - mt - mb;
-    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return false;
+    if (dw <= 0 || dh <= 0) {
+        // v5.8.4 E3：目标比「四角之和」还小 —— 旧版此处 return false，调用方一律降级到程序化绘制，
+        // 真机表现为「同一张条换个机型突然变塑料」，且没有任何日志可查（静默失效）。
+        // 现在改为：取源图中带（不含四角）等比拉伸填满目标，端头会轻微变形但不丢整块；只告警一次。
+        const cw = Math.max(1, Math.min(sw, w * 2)), chh = Math.max(1, Math.min(sh, h * 2));
+        ctx.drawImage(im, l + (sw - cw) / 2, t + (sh - chh) / 2, cw, chh, x, y, w, h);
+        if (!drawSlice9.__degraded) {
+            drawSlice9.__degraded = 1;
+            console.warn('drawSlice9 目标尺寸不足，已退化为中带拉伸:', k, w, h, ml, mt, mr, mb);
+        }
+        return true;
+    }
     const sx = [0, l, l + sw, W], sy = [0, t, t + sh, H];
     const dx = [x, x + ml, x + ml + dw, x + w], dy = [y, y + mt, y + mt + dh, y + h];
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
@@ -208,7 +270,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.2',    developer: '郭晓宇',
+    version: '5.8.4',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -669,7 +731,7 @@ function placeMines(safeR, safeC) {
 }
 function computeCellSize() {
     const d = CD();
-    const topH = 220 + HUD_DY, botH = 120;   // v5.8.0 U10：棋盘上边界随顶部安全区下移，避免被 HUD 压住
+    const topH = boardTop(), botH = BOTTOM_SAFE + OPBAR_H + 14;   // v5.8.4：棋盘上边界取 E1 真源，下边界避开底栏 + 14 呼吸
     const availW = screenWidth - 24, availH = screenHeight - topH - botH;
     const size = Math.floor(Math.min(availW / d.cols, availH / d.rows));
     d.cell = size;
@@ -877,7 +939,7 @@ function rollLoot(r, c) {
 function grantLoot(item, q, value, r, c) {
     const d = CD();
     const ox = 12 + c * d.cell + d.cell / 2;
-    const oy = 220 + r * d.cell + d.cell / 2;
+    const oy = boardTop() + r * d.cell + d.cell / 2;   // v5.8.4：与绘制同源（E1 boardTop），否则飘字与徽章错位
     runItems.push({ id: item.id, name: item.name, q, value, keep: true });
     runValue += value;
     pushCellFx('item', r, c, { id: item.id, name: item.name, q, value });   // 格子上驻留"该物品专属造型"几秒
@@ -895,7 +957,7 @@ function trackTapDiag(payload, force) {
 }
 function cellAt(x, y) {
     const d = CD();
-    const bx = 12, by = 220 + HUD_DY;   // v5.8.0 U10：与 drawGame 同源，安全区下移后判定同步
+    const bx = boardLeft(), by = boardTop();   // v5.8.4 E1：与 drawGame 同一函数取原点（点击不偏）
     if (x < bx || y < by) return null;
     const c = Math.floor((x - bx) / d.cell), r = Math.floor((y - by) / d.cell);
     if (r < 0 || r >= d.rows || c < 0 || c >= d.cols) return null;
@@ -947,15 +1009,12 @@ function handleTap(x, y, longPress) {
     }
 }
 function hudTap(x, y) {
-    // v5.8.2 U11：底部三槽操作条（与 drawGame 同坐标，顶部两处文字判定已删）
-    const OP_Y = screenHeight - 104;
-    if (y >= OP_Y + 2 && y <= OP_Y + 46) {
-        if (x >= 14 && x <= 102) { scene = 'menu'; return; }                 // 返回（左槽 88×44）
-        if (x >= screenWidth - 102 && x <= screenWidth - 14) { cashOut(); return; }   // 撤离（右槽 88×44）
-    }
-    // 道具按钮区（中槽 64×48，v5.1.0 洞察符）
-    const bw = 64, bx = (screenWidth - bw) / 2;
-    if (x >= bx && x <= bx + bw && y >= OP_Y && y <= OP_Y + 48) { useItem(0); return; }
+    // v5.8.4 E1：三槽判定与绘制同源（opBarLayout），热区纵向各外扩 4（底线 44 已达标，外扩只是补偿拇指落点）
+    const L = opBarLayout();
+    const hit = (b) => x >= b.x && x <= b.x + b.w && y >= b.y - 4 && y <= b.y + b.h + 4;
+    if (hit(L.back)) { scene = 'menu'; return; }
+    if (hit(L.leave)) { cashOut(); return; }
+    if (hit(L.insight)) { useItem(0); return; }
 }
 // v5.1.0 洞察符：持续标记一只未击杀骷髅，直到被击杀或本局结束；不插旗、不锁死、可直接点杀
 function useItem(idx) {
@@ -1210,7 +1269,7 @@ function drawCellFx(now, opts) {
             if (dur - age < 350) alpha = Math.max(0, (dur - age) / 350);                  // 淡出
             alpha *= (opts.alpha || 1);
             const x = 12 + f.c * d.cell + d.cell / 2;
-            const y = 220 + f.r * d.cell + d.cell / 2;
+            const y = boardTop() + f.r * d.cell + d.cell / 2;
             ctx.save(); ctx.globalAlpha = alpha;
             if (f.type === 'mine') drawMineFx(x, y, d.cell, scale, now);
             else drawItemFx(x, y, d.cell, scale, f);
@@ -1390,24 +1449,101 @@ function drawMenu() {
     ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = '11px sans-serif';
     fitText('长按格子插旗 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20, screenWidth - 24, 11, '');
 }
+// v5.8.4 A 侧：底部操作条（返回 / 洞察 / 撤离）。三槽尺寸与间距由 UI 定稿（elements_A@v2 A22–A25 + §2.1）。
+// 权重梯度靠「尺寸差 + 材质差」而非颜色：洞察 96×48 实底匾 > 返回/撤离 76×44 描边。
+// 撤离是破坏性操作，用朱砂描边「无填充」，不能比主行动更抢眼（防手滑点掉）。
+function drawOpBar() {
+    const L = opBarLayout(), n = player.items.hint || 0;
+    // 底栏遮罩 + 顶部金线（A22：高 72，顶 1px 青铜金 26%）
+    ctx.fillStyle = alpha(PAL.ink, 0.92); ctx.fillRect(0, L.top, screenWidth, screenHeight - L.top);
+    ctx.fillStyle = alpha(PAL.bronze, 0.26); ctx.fillRect(0, L.top, screenWidth, 1);
+    ctx.textBaseline = 'middle';
+    const dim = (k) => (pressedLabel === k ? 0.82 : 1);   // 按压反馈：整体压暗（不挪位，避免点击判定跟着漂）
+
+    // 返回（描边钮，最低权重）
+    ctx.save(); ctx.globalAlpha = dim('返回');
+    if (!drawSlice9('btn_outline', L.back.x, L.back.y, L.back.w, L.back.h, 12, 12, 12, 12)) {
+        ctx.strokeStyle = alpha(PAL.bronze, 0.5); ctx.lineWidth = 1;
+        rr(L.back.x, L.back.y, L.back.w, L.back.h, 8); ctx.stroke();
+    }
+    ctx.strokeStyle = alpha(PAL.paper, 0.7); ctx.lineWidth = 1.5;
+    const ax = L.back.x + 20, ac = L.back.y + L.back.h / 2;
+    ctx.beginPath(); ctx.moveTo(ax + 5, ac - 5); ctx.lineTo(ax, ac); ctx.lineTo(ax + 5, ac + 5); ctx.stroke();
+    ctx.fillStyle = alpha(PAL.paper, 0.86); ctx.font = '13px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('返回', ax + 10, ac);
+    ctx.restore();
+
+    // 撤离（朱砂描边，无填充）
+    ctx.save(); ctx.globalAlpha = dim('撤离');
+    if (!drawSlice9('btn_danger', L.leave.x, L.leave.y, L.leave.w, L.leave.h, 12, 12, 12, 12)) {
+        ctx.strokeStyle = alpha(PAL.cinnabar, 0.9); ctx.lineWidth = 1;
+        rr(L.leave.x, L.leave.y, L.leave.w, L.leave.h, 8); ctx.stroke();
+    }
+    ctx.fillStyle = alpha(PAL.cinnabar, 0.92); ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('撤离', L.leave.x + L.leave.w / 2, L.leave.y + L.leave.h / 2);
+    ctx.restore();
+
+    // 洞察（主行动：实底匾 + 眼形图标 + ×N）。无库存时压暗但保持可点——点了会明确告知「没有洞察符」
+    ctx.save(); ctx.globalAlpha = dim('洞察') * (n > 0 ? 1 : 0.45);
+    if (!drawSlice9('btn_plaque', L.insight.x, L.insight.y, L.insight.w, L.insight.h, 16, 14, 16, 14)) {
+        ctx.fillStyle = alpha(PAL.bronze, 0.9);
+        rr(L.insight.x, L.insight.y, L.insight.w, L.insight.h, 8); ctx.fill();
+    }
+    ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'left';
+    const ivTxt = '×' + n, ivW = ctx.measureText(ivTxt).width;
+    const grpW = 20 + 6 + ivW, gx = L.insight.x + (L.insight.w - grpW) / 2, gy = L.insight.y + L.insight.h / 2;
+    drawSlice('icon_insight', gx, gy - 10, 20, 20);
+    ctx.fillStyle = PAL.ink;
+    ctx.fillText(ivTxt, gx + 26, gy);
+    ctx.restore();
+
+    // 按压态登记（hitUiButton 只做视觉，不参与判定；判定仍在 hudTap，两者同 rect）
+    uiButtons.push({ key: 'back', label: '返回', x: L.back.x, y: L.back.y, w: L.back.w, h: L.back.h });
+    uiButtons.push({ key: 'insight', label: '洞察', x: L.insight.x, y: L.insight.y, w: L.insight.w, h: L.insight.h });
+    uiButtons.push({ key: 'leave', label: '撤离', x: L.leave.x, y: L.leave.y, w: L.leave.w, h: L.leave.h });
+}
 function drawGame() {
     ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
     const d = CD();
-    // HUD
-    ctx.fillStyle = '#ffc107'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = 'bold 16px sans-serif';
-    const coinText = '金币 ' + player.coins;
-    ctx.fillText(coinText, 12, 30 + HUD_DY);   // v5.8.0 U10：整行下移到安全区之下
-    ctx.fillStyle = '#4fc3f7';
-    ctx.fillText('钻 ' + player.gems, 12 + ctx.measureText(coinText).width + 18, 30 + HUD_DY);   // v5.6.2 BUG-010：随金币宽度动态避让
-    ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('骷髅怪 ' + foundCount + '/' + totalSkulls, menuSafeRight(), 30 + HUD_DY);   // v5.6.2 BUG-010：右界避让微信胶囊
-    ctx.textAlign = 'center'; ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', screenWidth / 2, 56 + HUD_DY);
-    // v5.8.2 U11：顶部「返回 / 撤离」两处纯文字删除 —— 文字点击区只有字形大小、且远离拇指，
-    // 违反「点得到」；改到底部三槽操作条（下方绘制，hudTap 同坐标）
+    // ── HUD 遮罩块（A1：玄黑 90%→0，高 176）。块内相对位置固定，整块随安全区下移（红线 10）
+    const hg = ctx.createLinearGradient(0, HUD_DY, 0, HUD_DY + HUD_ROWS.blockH);
+    hg.addColorStop(0, alpha(PAL.ink, 0.92));
+    hg.addColorStop(0.7, alpha(PAL.ink, 0.86));
+    hg.addColorStop(1, alpha(PAL.ink, 0));
+    ctx.fillStyle = hg; ctx.fillRect(0, HUD_DY, screenWidth, HUD_ROWS.blockH);
+
+    // ── R1 金币（图标 18 + 数值 17）／钻石（数值 15 + 图标 12，右锚）
+    // 右锚取 min(W−14, 胶囊左−12)：设计稿基准屏无胶囊，真机上右锚必须让位，否则被微信胶囊压住（U10 的根因）
+    const R = Math.min(screenWidth - HUD_L, menuSafeRight());
+    const y1 = HUD_ROWS.r1 + HUD_DY + HUD_H.r1 / 2;
+    ctx.textBaseline = 'middle';
+    drawSlice('icon_coin', HUD_L, y1 - 9, 18, 18);
+    ctx.textAlign = 'left'; ctx.fillStyle = alpha(PAL.paper, 0.97); ctx.font = 'bold 17px sans-serif';
+    ctx.fillText(fmtMoney(player.coins), HUD_L + 24, y1);
+    ctx.textAlign = 'right'; ctx.fillStyle = alpha(PAL.paper, 0.95); ctx.font = 'bold 15px sans-serif';
+    const gemText = String(player.gems);
+    ctx.fillText(gemText, R, y1);
+    const gemW = ctx.measureText(gemText).width;
+    drawSlice('icon_gem', R - gemW - 6 - 12, y1 - 6, 12, 12);
+
+    // ── R2 关卡名·时长（左）／骷髅标记 7×7 + 标签 + 计数（右锚）
+    const y2 = HUD_ROWS.r2 + HUD_DY + HUD_H.r2 / 2;
+    ctx.textAlign = 'left'; ctx.fillStyle = alpha(PAL.paper, 0.68); ctx.font = '13px sans-serif';
+    ctx.fillText(d.name + ' · ' + Math.floor(elapsedNow()) + 's', HUD_L, y2);
+    const skTxt = foundCount + '/' + totalSkulls;
+    ctx.textAlign = 'right'; ctx.fillStyle = alpha(PAL.paper, 0.95); ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(skTxt, R, y2);
+    const skW = ctx.measureText(skTxt).width;
+    ctx.fillStyle = alpha(PAL.paper, 0.55); ctx.font = '12px sans-serif';
+    ctx.fillText('骷髅怪', R - skW - 6, y2);
+    const skLblW = ctx.measureText('骷髅怪').width;
+    ctx.fillStyle = alpha(PAL.cinnabar, 0.82);
+    ctx.fillRect(R - skW - 6 - skLblW - 10, y2 - 3.5, 7, 7);
+
+    // v5.8.2 U11：顶部「返回 / 撤离」两处纯文字已删（字形大小点击区 + 远离拇指，违反「点得到」）
     drawLootHud(d);
     // 棋盘
-    const bx = 12, by = 220 + HUD_DY;   // v5.8.0 U10
+    const bx = boardLeft(), by = boardTop();   // v5.8.4 E1
     for (let r = 0; r < d.rows; r++) for (let c = 0; c < d.cols; c++) {
         const cell = board[r][c], x = bx + c * d.cell, y = by + r * d.cell;
         const s = d.cell;
@@ -1444,19 +1580,9 @@ function drawGame() {
     }
     // 格子临时形象（骷髅/战利品图标）：叠在棋盘之上
     drawCellFx(Date.now());
-    // 道具栏
-    // [LAYOUT-PLACEHOLDER] 三槽 88×44 / 64×48、y=H−104、左右槽 x=14 / W−102 —— 占位，待 UI §31 定稿。
-    // v5.8.2 U11：底部三槽操作条 —— 返回 88×44（左）/ 洞察 64×48（中）/ 撤离 88×44（右），统一 y=H−104。
-    // 间距：320 窄屏下左右槽与中槽仍留 26px（>24 防误触线）；撤离走 secondary 描边不压实心，降低「手滑点掉」。
-    const OP_Y = screenHeight - 104;
-    const midW = 64, midX = (screenWidth - midW) / 2, n = player.items.hint || 0;
-    drawButton({ x: 14, y: OP_Y + 2, w: 88, h: 44, label: '返回' }, false);
-    drawButton({ x: screenWidth - 102, y: OP_Y + 2, w: 88, h: 44, label: '撤离' }, false);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = n > 0 ? '#4a4e69' : '#2d2f44'; rr(midX, OP_Y, midW, 48, 8); ctx.fill();
-    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; rr(midX, OP_Y, midW, 48, 8); ctx.stroke();
-    ctx.fillStyle = n > 0 ? '#fff' : '#666'; ctx.font = '14px sans-serif'; ctx.fillText('洞察', midX + midW / 2, OP_Y + 18);
-    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 12px sans-serif'; ctx.fillText('×' + n, midX + midW / 2, OP_Y + 36);
+    // ── 底部操作条：返回 76×44 / 洞察 96×48（主行动）/ 撤离 76×44 —— 三槽全部取 opBarLayout()，
+    // 绘制与 hudTap 判定同一来源（v5.8.4 E1；UI 定稿 elements_A@v2 A22–A25 + §2.1 收口公式）
+    drawOpBar();
     // 掉宝飘字
     const now = Date.now();
     lootPopups = lootPopups.filter(p => p.until > now);
@@ -1470,69 +1596,90 @@ function drawGame() {
 }
 function elapsedNow() { return scene === 'game' ? (Date.now() - gameStartAt) / 1000 : elapsed; }
 
-// 局内战利品 HUD：背包总价 + 行动力条 + 撤离保底条（规则全靠视觉传达：杀得越多→保底越绿；走得越多→行动力越红）
+// 局内战利品 HUD：背包总价 + 行动力条 + 撤离保底条（规则全靠视觉传达：杀得越多→保底越亮；走得越多→行动力越红）
+// v5.8.4 A 侧：版式全部按 UI 定稿 elements_A@v2.md 重写（行高 32/24/26/26/26，块高 164，收口金线 162）。
+// 本段不再出现任何版式常量 —— 标签列 / 条 / 数值列一律走 E1 的 barLayout()，改版式只改那一处。
+const PAL = {
+    ink: '#1C241E', bronze: '#B08D4F', paper: '#EDE7D8', cinnabar: '#9E4B3E',
+    bronzeHi: '#C5AC7E', cinnabarHi: '#AE6A5D', paperHi: '#E8E0CD'   // 三档明度端点（slices_A@v2 §3，均在四色板棱上）
+};
+function alpha(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
 function guaranteeColor(rate) {
-    return rate <= 0.33 ? '#ff5252' : (rate <= 0.66 ? '#ffc107' : '#66bb6a');   // v5.6.2 BUG-009：与 bar_guarantee_r/y/g 同档
+    // v5.8.4：四色板内做明度阶梯（elements_A@v2 §4 已裁决：不加第 5 色相，绿色退场），
+    // 阈值同步切图 40% / 80%（BUG-009 的「数字与条同档」靠同源函数保证，不靠两处各写一套）
+    return rate < 0.4 ? PAL.cinnabarHi : (rate < 0.8 ? PAL.bronzeHi : PAL.paperHi);
+}
+// 单条绘制：槽 + 填充（内缩 1）+ 未就绪兜底。三处条只调这一个函数，避免各行参数漂移。
+function drawProgressBar(L, pct, key, fallbackColor) {
+    const p = Math.max(0, Math.min(1, pct || 0));
+    const fw = L.w * p;
+    if (!drawSlice9('bar_track', L.x, L.y, L.w, L.h, BAR_END, 1, BAR_END, 1)) {
+        // 切图未就绪：与条同高的胶囊兜底，颜色仍随档位（任何环境可跑）
+        ctx.fillStyle = '#2d2f44'; rr(L.x, L.y, L.w, L.h, L.h / 2); ctx.fill();
+        if (fw > 1) { ctx.fillStyle = fallbackColor; rr(L.x, L.y, fw, L.h, L.h / 2); ctx.fill(); }
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(L.x, L.y, L.w, L.h, L.h / 2); ctx.stroke();
+        return;
+    }
+    const fh = L.h - BAR_PAD * 2;
+    if (fw >= BAR_END * 2 + 4) {
+        // 填充内缩 1：槽的 1px 金边必须露在填充之外，「还剩多少」才有参照（不内缩在暗底上槽会整条消失）
+        drawSlice9(key, L.x + BAR_PAD, L.y + BAR_PAD, fw - BAR_PAD * 2, fh, BAR_END, 1, BAR_END, 1);
+    } else if (fw > 1) {
+        // 0–5%：两端 8+8 会打架，退圆角矩形，形状与条一致（只在极低进度出现）
+        ctx.fillStyle = fallbackColor;
+        rr(L.x + BAR_PAD, L.y + BAR_PAD, Math.max(2, fw - BAR_PAD * 2), fh, fh / 2); ctx.fill();
+    }
 }
 function drawLootHud(d) {
-    // [LAYOUT-PLACEHOLDER] 本函数所有版式值（行 108/132/156、条 124/148、标签区宽 +10）均为占位，待 UI 文档 §31 定稿后整段替换。
     const tut = (curMode === 'level' && curLevel === 1);
     ctx.textBaseline = 'middle';
     const rate = tut ? 1 : keepRateNow();
     const rc = guaranteeColor(rate);
     const sp = stepsLeft / Math.max(1, stepsTotal);
     const lowSteps = sp < 0.25;
-    const pulse = lowSteps ? (0.5 + 0.5 * Math.sin(Date.now() / 140)) : 0;
-    const sc = lowSteps ? 'rgb(229,' + Math.round(57 + 60 * pulse) + ',53)' : 'hsl(' + Math.round(sp * 120) + ',75%,55%)';
-    const apLabel = '行动力 ' + stepsLeft;
-    const gLabel = tut ? '保护中 100%' : '撤离保底 ' + Math.round(rate * 100) + '%';
-    // v5.8.1 U13：左侧标签区宽度必须用「最长可能文案」量（100% 而非当前值），
-    // 否则数字一变条起点就左右跳 —— 条宽抖动比标签错位更晃眼。
-    ctx.textAlign = 'left'; ctx.font = 'bold 14px sans-serif';
-    const labelW = Math.max(ctx.measureText('撤离保底 100%').width, ctx.measureText('保护中 100%').width,
-                            ctx.measureText('行动力 ' + stepsTotal).width) + 10;
-    const barX = 12 + labelW, barW = screenWidth - barX - 12;
+    const apColor = lowSteps ? PAL.cinnabarHi : PAL.bronzeHi;
 
-    // ── 行 1：战利品（本行无进度可比，独占一行，不进「标签+条」体系）
-    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 17px sans-serif';
-    const lootText = '战利品 ' + fmtMoney(runValue);
-    ctx.fillText(lootText, 12, 108 + HUD_DY);
-    // v5.8.0 U12：先用「与绘制相同」的 17px 字体量宽度再切 12px 画件数。
-    // 旧代码在 12px 字体下 measureText 同一个字符串（实测 53.6 vs 实际 77.0），件数左移 13.4px 被金额压住。
+    // ── R3 战利品：竖标 3×18 + 标签 13px + 金额 15px + 件数 12px（件数右锚 W−14）
+    const y3 = HUD_ROWS.r3 + HUD_DY + HUD_H.r3 / 2;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = alpha(PAL.bronze, 0.55); ctx.fillRect(HUD_L, y3 - 9, 3, 18);
+    ctx.fillStyle = alpha(PAL.paper, 0.6); ctx.font = '13px sans-serif';
+    ctx.fillText('战利品', HUD_L + 10, y3);
+    const lblW3 = ctx.measureText('战利品').width;
+    ctx.fillStyle = alpha(PAL.bronze, 0.98); ctx.font = 'bold 15px sans-serif';
+    const lootText = fmtMoney(runValue);
+    ctx.fillText(lootText, HUD_L + 10 + lblW3 + 7, y3);
+    // v5.8.0 U12 的教训保留：件数必须先用「金额同字号」量完再切 12px 画，否则件数左移压住金额
     const lootW = ctx.measureText(lootText).width;
-    ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText(runItems.length + ' 件', 12 + lootW + 12, 110 + HUD_DY);
+    ctx.textAlign = 'right'; ctx.fillStyle = alpha(PAL.paper, 0.55); ctx.font = '12px sans-serif';
+    ctx.fillText(runItems.length + ' 件', screenWidth - HUD_L, y3);
 
-    // ── 行 2：行动力 —— 标签在左、条在其右，同一水平线
-    // B1 切图：track 槽逻辑高 16 含上下 4px 透明延伸区，可见内容带 y+4..y+12（参数表 4-2）
-    ctx.textAlign = 'left'; ctx.fillStyle = lowSteps ? '#ff5252' : '#cfd8dc'; ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(apLabel, 12, 132 + HUD_DY);
-    if (drawSlice9('bar_track', barX, 124 + HUD_DY, barW, 16, 4, 2, 4, 2)) {
-        // 双态填充（参数表 8）：宽度表达进度、颜色表达危险程度；<25% 切警示红，fallback 保留动态色
-        const fillW = Math.max(12, (barW - 8) * sp);
-        drawSlice9(lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', barX + 4, 128 + HUD_DY, fillW, 8, 2, 1, 2, 1) ||
-        (ctx.fillStyle = sc, rr(barX + 4, 128 + HUD_DY, fillW, 8, 4), ctx.fill());
-    } else {
-        ctx.fillStyle = '#2d2f44'; rr(barX, 128 + HUD_DY, barW, 10, 5); ctx.fill();
-        ctx.fillStyle = sc; rr(barX, 128 + HUD_DY, Math.max(10, barW * sp), 10, 5); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(barX, 128 + HUD_DY, barW, 10, 5); ctx.stroke();
-    }
+    // ── R4 行动力：标签 13px 左 | 条 | 数值 15px 右锚（一行一义，条不满宽）
+    const L4 = barLayout(HUD_ROWS.r4 + HUD_DY);
+    const y4 = HUD_ROWS.r4 + HUD_DY + HUD_H.r4 / 2;
+    ctx.textAlign = 'left'; ctx.fillStyle = alpha(PAL.paper, 0.7); ctx.font = '13px sans-serif';
+    ctx.fillText('行动力', L4.labelX, y4);
+    ctx.textAlign = 'right'; ctx.font = 'bold 15px sans-serif';
+    ctx.fillStyle = lowSteps ? PAL.cinnabarHi : alpha(PAL.paper, 0.95);
+    ctx.fillText(String(stepsLeft), L4.valRight, y4);
+    drawProgressBar(L4, sp, lowSteps ? 'bar_ap_warn' : 'bar_ap_normal', apColor);
 
-    // ── 行 3：撤离保底 —— 同上，标签与自己的条同行（v5.8.1 U13 的核心：一行一义）
-    ctx.textAlign = 'left'; ctx.fillStyle = rc; ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(gLabel, 12, 156 + HUD_DY);
-    const by = 148 + HUD_DY;
-    if (drawSlice9('bar_track', barX, by, barW, 16, 4, 2, 4, 2)) {
-        // 三档填充（参数表 8）：≤33% 红 / 33–66% 黄 / >66% 绿；宽度仍按保底率拉伸
-        const gKey = rate <= 0.33 ? 'bar_guarantee_r' : (rate <= 0.66 ? 'bar_guarantee_y' : 'bar_guarantee_g');
-        const fillW = Math.max(12, (barW - 8) * rate);
-        drawSlice9(gKey, barX + 4, by + 4, fillW, 8, 2, 1, 2, 1) ||
-        (ctx.fillStyle = rc, rr(barX + 4, by + 4, fillW, 8, 4), ctx.fill());
-    } else {
-        ctx.fillStyle = '#2d2f44'; rr(barX, by + 2, barW, 8, 4); ctx.fill();
-        ctx.fillStyle = rc; rr(barX, by + 2, Math.max(8, barW * rate), 8, 4); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; rr(barX, by + 2, barW, 8, 4); ctx.stroke();
-    }
+    // ── R5 撤离保底：同构；数值与条同档（BUG-009 保留，切图与文字共用 guaranteeColor）
+    const L5 = barLayout(HUD_ROWS.r5 + HUD_DY);
+    const y5 = HUD_ROWS.r5 + HUD_DY + HUD_H.r5 / 2;
+    ctx.textAlign = 'left'; ctx.fillStyle = alpha(PAL.paper, 0.7); ctx.font = '13px sans-serif';
+    ctx.fillText(tut ? '保护中' : '撤离保底', L5.labelX, y5);
+    ctx.textAlign = 'right'; ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = rc;
+    ctx.fillText(Math.round(rate * 100) + '%', L5.valRight, y5);
+    const gKey = rate < 0.4 ? 'bar_guarantee_r' : (rate < 0.8 ? 'bar_guarantee_y' : 'bar_guarantee_g');
+    drawProgressBar(L5, rate, gKey, rc);
+
+    // ── 收口金线：HUD 块底 162，1px 青铜金 26%（块与棋盘的分界，不用阴影）
+    ctx.fillStyle = alpha(PAL.bronze, 0.26);
+    ctx.fillRect(HUD_L, HUD_ROWS.rule + HUD_DY, screenWidth - HUD_L * 2, 1);
 }
 // 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
 // v5.7.7 教学关结算判定：curMode/curLevel 在 cashout 路径不变，故同时覆盖通关与撤离结算
