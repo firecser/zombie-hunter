@@ -102,7 +102,7 @@ const ctx = {
 const IMGROOT = path.join(ROOT, 'images', 'ui');
 const FILE = {
     panel_card: 'ui_panel_card@v1.png', seal_teach: 'ui_seal_teach@v1.png', seal_fail: 'ui_seal_fail@v1.png',
-    btn_plaque: 'ui_btn_plaque@v2.png', btn_outline: 'ui_btn_outline@v1.png'
+    btn_plaque: 'ui_btn_plaque@v2.png', btn_outline: 'ui_btn_outline@v1.png', icon_share: 'icon_share@v1.png'
 };
 function pngSize(p) { const b = fs.readFileSync(p); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) }; }
 const uiImgs = {};
@@ -126,17 +126,19 @@ const RUN_ITEMS = [
 function outcomeStub() {
     if (MODE === 'evac') return { cashout: true, total: 11000000, kept: 11000000, lost: 0, rate: 1, bonus: 0, fee: 1200000, chest: '', newBest: false };
     if (MODE === 'clear') return { cashout: false, total: 18500000, kept: 0, lost: 0, rate: 1, bonus: 6000000, fee: 0, chest: '宝箱：洞察符 ×1', newBest: true };
+    if (MODE === 'lose0') return { cashout: false, total: 0, kept: 0, lost: 6800000, rate: 0.12, bonus: 0, fee: 0, chest: '', newBest: false };
     return { cashout: false, total: 0, kept: 1200000, lost: 5600000, rate: 0.62, bonus: 0, fee: 0, chest: '', newBest: true };
 }
 const sandbox = {
     ctx, uiImgs, menuBgImg, HUD_DY: 0, screenWidth: W, screenHeight: H,
-    player: { coins: 12345678, gems: 128, shareCount: 1, level: 4 },
+    player: { coins: 12345678, gems: 128, shareCount: 1, level: MODE === 'clear' ? 5 : 4, maxLevel: 6 },   // clear 模拟 endGame 已 ++
     runValue: 15620000, runItems: RUN_ITEMS,
     outcome: outcomeStub(),
     gameOverWin: MODE === 'evac' || MODE === 'clear',
+    _unused: 0,
     curMode: MODE === 'tut' ? 'level' : 'level',
     curLevel: MODE === 'tut' ? 1 : 4,
-    foundCount: MODE === 'lose' ? 42 : 54, totalSkulls: 54,
+    foundCount: MODE === 'clear' ? 54 : 42, totalSkulls: 54,
     elapsed: 88, pressedLabel: null, doubleGoldUsed: false,
     QUALITY: [
         { name: '普通', color: '#cfd8dc', mult: 1 }, { name: '优良', color: '#81c784', mult: 3 }, { name: '稀有', color: '#4fc3f7', mult: 10 },

@@ -1,4 +1,4 @@
-// verify_v587.js — v5.8.7 C 侧教学结算（承接 verify_v586 全部项）// 真机第 4 批 U10/U12/U17 修复（承接 verify_v579 全部项）
+// verify_v588.js — v5.8.8 设计师 §43 四条裁定落码（承接 verify_v587 全部项）// 真机第 4 批
 // 新增：顶部安全区（hudTopInset/HUD_DY 全覆盖 + cellAt/computeCellSize 同源）、
 //       战利品件数用绘制同字体测量、图鉴未获得只给问号（价格与品质线索保留）。
 // 用法：node verify_v580.js ["game copy.js"|"game.js"]
@@ -43,8 +43,8 @@ for (const n of ICONS) if (!fs.existsSync(path.join(__dirname, 'images/ui', 'ico
 ok(missing === 0, 'images/ui/ 下 51 张在用 PNG 全部在工程内');
 ok(/const UI_SLICES = \{/.test(txt), '存在 UI_SLICES 清单');
 const slicesSeg = (txt.match(/const UI_SLICES = \{[\s\S]*?\n\};/) || [''])[0];
-ok((slicesSeg.match(/images\/ui\//g) || []).length === 60, 'UI_SLICES 清单恰好引用 60 项（51 原有 + A 侧 6 + B 侧 3；条 6 张原地换版不增数）');
-ok((txt.match(/images\/ui\//g) || []).length === 61 && /const MENU_BG_SRC = 'images\/ui\/ui_menu_bg@v2\.png';/.test(txt), '全文 61 处引用 = 60 切图 + 1 可选背景图（独立加载，不算入清单）');
+ok((slicesSeg.match(/images\/ui\//g) || []).length === 61, 'UI_SLICES 清单恰好引用 61 项（51 原有 + A 侧 6 + B 侧 3 + 分享 1；条 6 张原地换版不增数）');
+ok((txt.match(/images\/ui\//g) || []).length === 62 && /const MENU_BG_SRC = 'images\/ui\/ui_menu_bg@v2\.png';/.test(txt), '全文 62 处引用 = 61 切图 + 1 可选背景图（独立加载，不算入清单）');
 ok(!/ui_battle_bar_ap@v1|ui_battle_bar_guarantee@v1/.test(txt), '废弃静态绿条（首批 ap/guarantee）已从清单移除');
 ok(!/ui_battle_bar_(track|ap_normal|ap_warn|guarantee_[ryg])@v1\.png/.test(txt) && !/ui_battle_bar_(ap_normal|ap_warn|guarantee_[ryg])@v2\.png/.test(txt), '六张条全部指向 @v3 槽 / @v3 填充，@v1 与 @v2 五张已退场');
 
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.8\.7'/.test(txt), 'GAME_INFO.version = 5.8.7');
+ok(/version: '5\.8\.8'/.test(txt), 'GAME_INFO.version = 5.8.8');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -345,7 +345,7 @@ ok((txt.match(/boardTop\(\)/g) || []).length >= 5, 'boardTop() 被 ≥5 处调�
 ok(/ctx\.fillRect\(HUD_L, HUD_ROWS\.rule \+ HUD_DY, screenWidth - HUD_L \* 2, 1\);/.test(txt), '收口金线画在块底 162（HUD 与棋盘的分界，不用阴影）');
 ok(/const hg = ctx\.createLinearGradient\(0, HUD_DY, 0, HUD_DY \+ HUD_ROWS\.blockH\);/.test(txt), 'HUD 遮罩块渐变高度取 blockH（176），不写死');
 console.log('== v5.8.5 新增：设计师 39 三条裁定落码 ==');
-ok(/ui_battle_bar_track@v3\.png/.test(txt), '条槽换 @v3（v2 暗底 1.02:1 不可见，v3 下缘受光 3.48:1）');
+ok(/ui_battle_bar_track@v4\.png/.test(txt) && !/ui_battle_bar_track@v3\.png/.test(txt), '① 条槽换 @v4（单色描边整圈 3.61:1；v3 渐变上缘 1.77 / 右端帽 2.47 仍不过，已退场）');
 ok(/function mixHex\(a, b, t\)/.test(txt) && /function valueColor\(rate\) \{ return mixHex\(guaranteeColor\(rate\), PAL\.paper, 0\.55\); \}/.test(txt),
    '数值色 = mix(档位色, 宣纸, 55%)，单点函数（条仍用原档位色，数字用提亮档）');
 (function () {
@@ -415,7 +415,7 @@ ok(!/\{ key: 'menu'/.test(txt), '「返回主界面」已移出按钮组（A 方
     ok(show(272) === true && show(240) === false, 'showOld：375 内容宽 272 留原价列（名称 60）；320 的 240 收起原价（名称 118）');
     ok(nameMax(272, true) === 60, '名称列 60 = 272−28−90−12−78−4（elements_B §7-2 同值）');
 })();
-ok(/const C_NOW = 90, C_ARR = 12, C_OLD = 78, mIn = 14;/.test(txt), '清单三列定宽 90/12/78（箭头有固定槽，4 行不各自错位）');
+ok(/const C_NOW = 98, C_ARR = 22, mIn = 14;/.test(txt) && !/C_OLD/.test(txt), '清单两列定宽 98/22（原价列删除，箭头槽 22 两侧各留 5.5）');
 ok(/clipToWidth\(it\.name, nameMax, 13, ''\)/.test(txt), '名称按 measureText 截断到名称列宽（不按字数，字体回退也不越界）');
 // 语义映射
 ok(/if \(mode === 'evac'\)/.test(txt) && /if \(mode === 'clear'\)/.test(txt) && /if \(kept <= 0\) return \{ label: '被抢'/.test(txt), '金额板三态语义：撤离/清剿/被抢（主金额一律「实际到手」）');
@@ -440,9 +440,9 @@ ok(/drawSlice\(fail \? 'seal_fail' : 'seal_teach', cx - 36, L\.sealY, 72, 72\)/.
 ok(/if \(ad\) \{ ctx\.fillStyle = alpha\(PAL\.bronze, 0\.07\)/.test(txt), '广告按钮复用 outline 图 + 代码叠金 7%（不另出第 4 张图）');
 ok(/compact \? 14 : 15/.test(txt), '按钮字号 15（标准）/ 14（紧凑），均 ≥ 红线 7 的 13');
 // v5.8.6 追加：语义与分支（这四处是落码时抓到并修掉的，必须有断言守着）
-ok(/const oldTxt = '白' \+ fmtMoney\(Math\.round\(it\.value \/ QUALITY\[it\.q\]\.mult\)\);/.test(txt), '原价列 = 白板价（最终值 ÷ 品质倍率），与设计稿「白¥5万 → 红¥1500万」的 300 倍吻合');
+ok(!/QUALITY\[it\.q\]\.mult/.test(txt), '原价列（白板价）整列删除：272 宽里现价 81.5 + 箭头 22 + 原价 55.5 后名称只剩 ~94，放不下 6 字装备名');
 ok(/if \(curMode !== 'level' \|\| !gameOverWin \|\| \(outcome && outcome\.cashout\)\) return 0;/.test(txt), '撤离局不出「下一关」（撤离不解锁关卡，点进去会回到同一关）');
-ok(/if \(!compact && runValue > 0 && player\.shareCount < 3\)/.test(txt), '紧凑档不出分享：52px 会吃掉 320 极限组合的清单行数（已在 UI §41.3 请裁定）');
+ok(/const shareOn = runValue > 0 && player\.shareCount < 3;/.test(txt) && /cx: PX \+ 22, cy: PY \+ 22/.test(txt), '② 分享改面板左上角图标（热区 44、中心距边 22，与 × 对角镜像），不再占按钮位');
 ok(/const guarW = M\.guar \? \(ctx\.measureText\(M\.guar\)\.width \+ 14\) : 0;/.test(txt), '次行宽度按右侧文本实际占位让位（写死 120 会把「撤离手续费 ¥120.00万」截断）');
 ok(/const fail = L\.mode === 'lose';/.test(txt), '只有「被抢」用淡印；撤离与清剿都是印已落成');
 console.log('== v5.8.7 新增：C 侧教学结算（铭牌版式）==');
@@ -474,6 +474,34 @@ ok(/const ruleTextW = Math\.max\(ctx\.measureText\('点中骷髅怪掉宝'\)\.wi
 ok(/\{ t: '骷髅怪', gold: true \}/.test(txt) && /\{ t: '行动力', gold: true \}/.test(txt), '关键词只用颜色强调、不加粗（C §5：14px 合成粗体会糊成一团）');
 ok(/ctx\.fillStyle = alpha\(PAL\.ink, 0\.18\); ctx\.fillRect\(0, 0, screenWidth, screenHeight\);/.test(txt), 'C1 遮罩在 B 的 72% 之上再叠 18%（教学关要压掉棋盘所有细节）');
 ok(/drawResultButton\(L\.btn, false\)/.test(txt) && /const btn = \{ key: 'next'/.test(txt), 'C 的按钮复用 drawResultButton（plaque 240×48，字号 15 非紧凑档）');
+console.log('== v5.8.8 新增：设计师 §43 四条裁定 ==');
+(function () {
+    const b = fs.readFileSync(path.join(__dirname, 'images/ui', 'ui_battle_bar_track@v4.png'));
+    ok(b.readUInt32BE(16) === 64 && b.readUInt32BE(20) === 32, '① track@v4 仍 64×32（逻辑 32×16），换图不改结构');
+})();
+ok(/drawSlice9\('bar_track', L\.x, L\.y, L\.w, L\.h, BAR_END, 1, BAR_END, 1\)/.test(txt), '槽仍是九宫格 8/1/8/1（@v4 只改描边色，不改切法）');
+ok(/if \(kept <= 0\) return \{ label: '被抢', main: fmtMoney\(lost\), mainC: '#C09D90', sub: '到手 ¥0'/.test(txt), '③ 被抢态：主金额 = 被抢额 + #C09D90（6.41:1），副行写「到手 ¥0」');
+ok(/ctx\.fillStyle = M\.mainC \|\| PAL\.bronze;/.test(txt), '主金额取色支持 mainC（被抢态换色，其余仍青铜金）');
+ok(/return \{ label: '保住', main: fmtMoney\(kept\), sub: '被抢 ' \+ fmtMoney\(lost\)/.test(txt), '保住态不变：主金额 = 到手、副行 = 被抢额');
+ok(/\(L\.CW - mIn\) - 24 - C_NOW - C_ARR - 6/.test(txt), '名称列 = 内容宽 − 24 − 98 − 22 − 6（375 → 108 = 8 汉字）');
+ok(/ctx\.fillText\('↑', IN_R - C_NOW - C_ARR \/ 2, cy\);/.test(txt), '升品标记统一 ↑（→ 会被读成打折，与战利品语感相反）');
+ok(!/showOld/.test(txt), 'showOld 分支已彻底删除（不留两套列宽）');
+ok(/icon_share:    'images\/ui\/icon_share@v1\.png'/.test(txt), '④ icon_share@v1 入 UI_SLICES（20×20 逻辑）');
+ok(/if \(L\.share && x >= L\.share\.x && x <= L\.share\.x \+ L\.share\.w/.test(txt) && /shareLoot\(\); return;/.test(txt), '分享热区判定取 resultLayout，点击直接 shareLoot');
+ok(/ctx\.globalAlpha = pressedLabel === '分享' \? 0\.9 : 0\.55;/.test(txt), '分享图标 55%（与 × 同档，对称件不能不同重）、按下 90% 零位移');
+ok(!/key: 'share'/.test((txt.match(/function resultButtonDefs\(compact\)[\s\S]*?\n\}/) || [''])[0]), '结算页按钮组里已无 share（补给弹层的「分享求助」不受影响，那是另一个场景）');
+(function () {
+    const src = (txt.match(/function resultButtonDefs\(compact\)[\s\S]*?\n\}/) || [''])[0];
+    const pushes = (src.match(/list\.push\(/g) || []).length;
+(function () {
+    const seg = (txt.match(/function resultButtonDefs\(compact\)[\s\S]*?\n\}/) || [''])[0];
+    ok((seg.match(/list\.push\(/g) || []).length === 4 && /if \(nxt > 0\) list\.push\(\{ key: 'next'/.test(seg) && /else list\.push\(\{ key: 'again'/.test(seg), '按钮组上限 3 颗：主行动 next/again 二选一 + 翻倍 + 重玩');
+})();
+})();
+ok(/const cand = Number\(curLevel \|\| 0\) \+ 1;/.test(txt) && /return \(cand >= 2 && cand <= lv && cand <= mx\) \? cand : 0;/.test(txt), '「下一关」= curLevel+1 且必须已解锁（重玩旧关不会指错，最后一关退回「再来一次」）');
+ok(!/return Math\.max\(1, Number\(player\.level\) \|\| 1\);/.test(txt), '旧的「next = player.level」已退场（重玩旧关时那个值会跳过中间关卡）');
+ok(/const keptRow = it\.keep !== false;/.test(txt) && /ctx\.fillStyle = alpha\(PAL\.paper, keptRow \? 0\.88 : 0\.42\);/.test(txt), '被抢行降权：名称 88%→42%、现价加删除线（和保住的行走一个样，玩家会读成「我都拿到了」）');
+ok(/ctx\.fillRect\(IN_R - pw, cy, pw, 1\);/.test(txt) && /const pw = ctx\.measureText\(priceTxt\)\.width;/.test(txt), '删除线宽度按 measureText 实量（数字位数一变，写死宽度就压不准）');
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

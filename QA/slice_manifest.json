@@ -1,8 +1,8 @@
 {
-  "_doc": "上线资产基线：这里的 md5 是入库时刻的字节，是唯一可信基线。设计师目录里同名文件若与这里不一致，说明她原地改了稿（需要 bump @vN），不影响已上线版本。 v5.8.6 增 B 侧 3 张（panel_card / seal_teach / seal_fail）。",
-  "_version": "5.8.6",
+  "_doc": "上线资产基线：这里的 md5 是入库时刻的字节，是唯一可信基线。设计师目录里同名文件若与这里不一致，说明她原地改了稿（需要 bump @vN），不影响已上线版本。设计师 §43.5 已提供 ONLY= 过滤，无关图不再重编码。",
+  "_version": "5.8.8",
   "files": {
-    "ui_battle_bar_track@v3.png": "dffc7f9dd812fdaffa389f23413893b2",
+    "ui_battle_bar_track@v4.png": "98a4756ad2521521196af6fb761ebd7c",
     "ui_battle_bar_ap_normal@v3.png": "03093ac5ad72951fbdd555f5c0d4bc16",
     "ui_battle_bar_ap_warn@v3.png": "377c24d7ff55ccb626b54e73a54e90ee",
     "ui_battle_bar_guarantee_r@v3.png": "3ca0eb5d45deb37972f4f4f3cfd1c001",
@@ -14,6 +14,7 @@
     "icon_coin@v1.png": "ced174b194031c8eb89799cdfa46d876",
     "icon_gem@v1.png": "d03e04be32bc9313e947cecbb59d74cc",
     "icon_insight@v1.png": "def6e3e76848e607bfeda2121a7fa497",
+    "icon_share@v1.png": "281b484532b5050c9d6ca78bbf4db6ee",
     "ui_panel_card@v1.png": "b90c105b65e54782d75642c93f685c80",
     "ui_seal_teach@v1.png": "430e13e7e97e7b20cfa04fbfacf623e4",
     "ui_seal_fail@v1.png": "09494dc44042aba9443f3d4f639383b4"
