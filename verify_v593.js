@@ -1,4 +1,4 @@
-// verify_v592.js — v5.9.2 折行禁则 + 信息块对比度（承接 v5.9.1 全部项）// D 侧接入
+// verify_v593.js — v5.9.3 金币格式化 + money_board 死资源清理 + 兜底色对齐（承接 v5.9.2 全部项）
 // 新增：顶部安全区（hudTopInset/HUD_DY 全覆盖 + cellAt/computeCellSize 同源）、
 //       战利品件数用绘制同字体测量、图鉴未获得只给问号（价格与品质线索保留）。
 // 用法：node verify_v580.js ["game copy.js"|"game.js"]
@@ -28,7 +28,7 @@ const UI_FILES = [
     'ui_battle_bar_guarantee_r@v3.png', 'ui_battle_bar_guarantee_y@v3.png', 'ui_battle_bar_guarantee_g@v3.png',
     'ui_btn_outline@v1.png', 'ui_btn_plaque@v2.png', 'ui_btn_danger@v1.png',
     'icon_coin@v1.png', 'icon_gem@v1.png', 'icon_insight@v1.png',
-    'ui_result_money_board@v1.png', 'ui_result_loot_row@v1.png', 'ui_result_loot_row_highlight@v1.png',
+    'ui_result_loot_row@v1.png', 'ui_result_loot_row_highlight@v1.png',
     'ui_battle_loot_badge_q0@v1.png', 'ui_battle_loot_badge_q1@v1.png', 'ui_battle_loot_badge_q2@v1.png',
     'ui_codex_card_q0@v1.png', 'ui_codex_card_q1@v1.png', 'ui_codex_card_q2@v1.png', 'ui_codex_card_q3@v1.png', 'ui_codex_card_q4@v1.png', 'ui_codex_card_q5@v1.png',
     'ui_battle_skeleton_f1@v1.png', 'ui_battle_skeleton_f2@v1.png',
@@ -43,8 +43,8 @@ for (const n of ICONS) if (!fs.existsSync(path.join(__dirname, 'images/ui', 'ico
 ok(missing === 0, 'images/ui/ 下 51 张在用 PNG 全部在工程内');
 ok(/const UI_SLICES = \{/.test(txt), '存在 UI_SLICES 清单');
 const slicesSeg = (txt.match(/const UI_SLICES = \{[\s\S]*?\n\};/) || [''])[0];
-ok((slicesSeg.match(/images\/ui\//g) || []).length === 62, 'UI_SLICES 清单恰好引用 62 项（51 原有 + A 侧 6 + B 侧 3 + 分享 1 + 齿轮 1；条 6 张原地换版不增数）');
-ok((txt.match(/images\/ui\//g) || []).length === 63 && /const MENU_BG_SRC = 'images\/ui\/ui_menu_bg@v2\.png';/.test(txt), '全文 63 处引用 = 62 切图 + 1 可选背景图（独立加载，不算入清单）');
+ok((slicesSeg.match(/images\/ui\//g) || []).length === 61, 'UI_SLICES 清单恰好引用 61 项（v5.9.3 移除 money_board 死资源）');
+ok((txt.match(/images\/ui\//g) || []).length === 62 && /const MENU_BG_SRC = 'images\/ui\/ui_menu_bg@v2\.png';/.test(txt), '全文 62 处引用 = 61 切图 + 1 可选背景图');
 ok(!/ui_battle_bar_ap@v1|ui_battle_bar_guarantee@v1/.test(txt), '废弃静态绿条（首批 ap/guarantee）已从清单移除');
 ok(!/ui_battle_bar_(track|ap_normal|ap_warn|guarantee_[ryg])@v1\.png/.test(txt) && !/ui_battle_bar_(ap_normal|ap_warn|guarantee_[ryg])@v2\.png/.test(txt), '六张条全部指向 @v3 槽 / @v3 填充，@v1 与 @v2 五张已退场');
 
@@ -231,7 +231,7 @@ ok(/while \(ctx\.measureText\(M\.main\)\.width > mainMax && ms > 18\)/.test(txt)
 ok(/if \(rec\) \{ y \+= G_REC; recB = y \+ 11; y \+= RECH; \}/.test(txt), '破纪录段在副标题与金额板之间（游标累加，位置由段序决定）');
 ok(/ctx\.fillText\(clipToWidth\(sub, L\.CW, 13, ''\), cx, L\.subB\);/.test(txt) && /ctx\.fillText\(clipToWidth\('还差 ' \+ \(totalSkulls - foundCount\)/.test(txt), '副标题/失败提示走 clipToWidth（按宽度截断，不缩字号 —— 红线 7）');
 ok(!/制霸新手村的骷髅怪|猎杀骷髅怪 · 夺取装备带出村庄|drawSkull/.test(menuSeg), '主界面已去标题/副标题/骷髅头');
-ok(/金币 ' \+ player\.coins/.test(menuSeg) && /钻石 ' \+ player\.gems/.test(menuSeg) && /'幸运\+'/.test(menuSeg), '主界面保留金币/钻石/幸运');
+ok(/金币 ' \+ fmtMoney\(player\.coins\)/.test(menuSeg) && /钻石 ' \+ player\.gems/.test(menuSeg) && /'幸运\+'/.test(menuSeg), '主界面保留金币/钻石/幸运（金币已走 fmtMoney）');
 ok(/label: '图鉴'/.test(menuSeg) && /label: '好友榜'/.test(menuSeg) && /label: '宝箱'/.test(menuSeg), '主界面保留底部三按钮');
 ok(/长按格子插旗 · v' \+ GAME_INFO\.version/.test(menuSeg) && !/关卡\+自由模式/.test(menuSeg), '保留版本号、去掉过时的「关卡+自由模式」字样');
 console.log('== v5.7.8 承接：背景图接入位（cover 双分支 / 纯色兜底 / 双场景调用）==');
@@ -242,7 +242,7 @@ ok(/function drawMenu\(\) \{[\s\S]{0,300}?drawMenuBg\(\);/.test(txt), '主界面
 ok(/if \(ir > sr\) \{ sw = menuBgImg\.height \* sr; sx = \(menuBgImg\.width - sw\) \/ 2; \}/.test(txt) &&
    /else \{ sh = menuBgImg\.width \/ sr; sy = \(menuBgImg\.height - sh\) \/ 2; \}/.test(txt), 'cover 居中裁切双分支齐备（横向/纵向）');
 ok(/ctx\.drawImage\(menuBgImg, sx, sy, sw, sh, 0, 0, screenWidth, screenHeight\);/.test(txt), 'drawImage 九参：源裁切区 → 全屏，不变形');
-ok(/ctx\.fillStyle = '#1a1c2c'; ctx\.fillRect\(0, 0, screenWidth, screenHeight\);\s*if \(!menuBgImg \|\| !menuBgImg\.__ok\) return false;/.test(txt), '纯色兜底先铺底再判就绪（未加载不白屏）');
+ok(/ctx\.fillStyle = PAL\.ink;   \/\/ v5\.9\.3 兜底对齐（原 #1a1c2c）\n\s*ctx\.fillRect\(0, 0, screenWidth, screenHeight\);\n\s*if \(!menuBgImg \|\| !menuBgImg\.__ok\) return false;/.test(txt), '纯色兜底先铺底再判就绪（未加载不白屏；底色 → PAL.ink，且 fillRect 与判空分两行，未被注释吞掉）');
 ok(!/ui_menu_bg[^']*'\s*,\s*'images\/ui/.test(txt) && !/bg[a-z_]*:\s*'images\/ui\/ui_menu_bg/.test(txt), '背景图未混入 UI_SLICES 清单（独立可选加载）');
 console.log('== v5.7.9 新增：背景图换 v2（1080×1920，修放大发虚 + 火焰成光源）==');
 (function () {
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.9\.2'/.test(txt), 'GAME_INFO.version = 5.9.2');
+ok(/version: '5\.9\.3'/.test(txt), 'GAME_INFO.version = 5.9.3');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -584,6 +584,21 @@ ok(/v5\.9\.2：45% = 3\.75:1/.test(txt), '设置页信息块 45% → 55%（3.75 
 (function () {
     const m = txt.match(/const KEEP_BASE = ([0-9.]+)/);
     ok(m && parseFloat(m[1]) >= 0.4, '红档 rate<40% 不可达（KEEP_BASE=' + (m ? m[1] : '?') + '）：r 档切图当前为预留，放宽到 <0.40 需重看视觉');
+})();
+console.log('== v5.9.3 新增：金币格式化 / 死资源清理 / 兜底色对齐 ==');
+ok(/ctx\.fillText\('金币 ' \+ fmtMoney\(player\.coins\)/.test(txt), '主界面金币走 fmtMoney（与局内/结算/图鉴同一写法）');
+ok(!/'金币 ' \+ player\.coins/.test(txt), '旧的原始整数拼接待已退场（不留两套货币格式）');
+ok(!/money_board/.test(txt), 'money_board 零调用死资源已从 UI_SLICES 移除');
+ok(!/rgba\(229,57,53|#e53935|#ff5252/.test((txt.match(/function drawMineFx[\s\S]*?\n\}/) || [''])[0]), 'drawMineFx 兜底 3 个纯红已全部清除（改朱砂 / 朱砂亮档）');
+ok(/alpha\(PAL\.cinnabar, 0\.30 \+ 0\.34 \* pulse\)/.test(txt), '兜底光晕 alpha 按 ×1.6 上提（0.18~0.40 → 0.30~0.64）');
+(function () {
+    // 注释里写着「原 #e8e8e8」等，检查前先去掉注释，否则会误报
+    const seg = ((txt.match(/function drawSkull[\s\S]*?\n\}/) || [''])[0]).split('\n').filter(l => !/^\s*\/\//.test(l) && !l.includes('//')).join('\n');
+    ok(!/#e8e8e8|#1a1c2c|'#666'/.test(seg), 'drawSkull 兜底「实际绘制色」已对齐四色板（注释里的旧值不算）');
+})();
+(function () {
+    const fs2 = require('fs'), p2 = require('path');
+    ok(!fs2.existsSync(p2.join(__dirname, 'images/ui', 'ui_result_money_board@v1.png')), 'money_board PNG 已删除（包体 -1 张，交付目录仍留档可回滚）');
 })();
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);

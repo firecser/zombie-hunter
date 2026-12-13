@@ -136,7 +136,6 @@ const UI_SLICES = {
     panel_card:    'images/ui/ui_panel_card@v1.png',                  // 296×314 逻辑，九宫格 22/22/22/22
     seal_teach:    'images/ui/ui_seal_teach@v1.png',                  // 72×72 逻辑，整图（成功态朱砂实印）
     seal_fail:     'images/ui/ui_seal_fail@v1.png',                   // 72×72 逻辑，整图（失败态淡印：印淡了但纹还在）
-    money_board:   'images/ui/ui_result_money_board@v1.png',          // 200×56 逻辑，九宫格 12/12/12/12
     loot_row:      'images/ui/ui_result_loot_row@v1.png',             // 384×48 逻辑，九宫格 4/4/4/4
     loot_row_hl:   'images/ui/ui_result_loot_row_highlight@v1.png',
     badge_q0:      'images/ui/ui_battle_loot_badge_q0@v1.png',        // 22×22 逻辑，整图使用
@@ -216,7 +215,8 @@ function loadMenuBg() {
 }
 // cover 居中裁切绘制（保持宽高比不变形）；返回 false = 未就绪，调用方保留纯色底
 function drawMenuBg() {
-    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.fillStyle = PAL.ink;   // v5.9.3 兜底对齐（原 #1a1c2c）
+    ctx.fillRect(0, 0, screenWidth, screenHeight);
     if (!menuBgImg || !menuBgImg.__ok) return false;
     const ir = menuBgImg.width / menuBgImg.height, sr = screenWidth / screenHeight;
     let sx = 0, sy = 0, sw = menuBgImg.width, sh = menuBgImg.height;
@@ -277,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.9.2',    developer: '郭晓宇',
+    version: '5.9.3',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -1093,7 +1093,8 @@ function rankTap(x, y) {
     }
 }
 function drawRank() {
-    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.fillStyle = PAL.ink;   // v5.9.3 兜底对齐（原 #1a1c2c）
+    ctx.fillRect(0, 0, screenWidth, screenHeight);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
     ctx.fillText('好友榜 · 单局最佳带出', screenWidth / 2, 52);
@@ -1274,14 +1275,14 @@ function drawButton(b, primary) {
 }
 function drawSkull(x, y, size) {
     ctx.save();
-    ctx.fillStyle = '#e8e8e8';
+    ctx.fillStyle = PAL.paper;   // v5.9.3 兜底对齐四色板（原 #e8e8e8）
     ctx.beginPath(); ctx.arc(x, y - size * 0.08, size * 0.42, Math.PI, 0); ctx.lineTo(x + size * 0.32, y + size * 0.18); ctx.lineTo(x - size * 0.32, y + size * 0.18); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#e8e8e8'; rr(x - size * 0.3, y + size * 0.12, size * 0.6, size * 0.26, 4); ctx.fill();
-    ctx.fillStyle = '#1a1c2c';
+    ctx.fillStyle = PAL.paper; rr(x - size * 0.3, y + size * 0.12, size * 0.6, size * 0.26, 4); ctx.fill();
+    ctx.fillStyle = PAL.ink;   // v5.9.3 兜底对齐（原 #1a1c2c）
     ctx.beginPath(); ctx.arc(x - size * 0.16, y, size * 0.1, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.arc(x + size * 0.16, y, size * 0.1, 0, 7); ctx.fill();
     ctx.fillRect(x - size * 0.04, y + size * 0.13, size * 0.08, size * 0.1);
-    ctx.fillStyle = '#666';
+    ctx.fillStyle = alpha(PAL.paper, 0.55);   // v5.9.3 兜底对齐（原 #666）
     for (let i = -2; i <= 2; i++) ctx.fillRect(x + i * size * 0.11 - 1, y + size * 0.2, 2, size * 0.16);
     ctx.restore();
 }
@@ -1332,15 +1333,15 @@ function drawMineFx(x, y, s, scale, now) {
     // —— 程序化兜底（切图未就绪时）——
     // 红色呼吸光晕：让"踩雷"位置一眼可见
     const pulse = 0.5 + 0.5 * Math.sin(now / 110);
-    ctx.fillStyle = 'rgba(229,57,53,' + (0.18 + 0.22 * pulse) + ')';
+    ctx.fillStyle = alpha(PAL.cinnabar, 0.30 + 0.34 * pulse);   // v5.9.3：纯红→朱砂（四色板），alpha 按 §56.3 的 ×1.6 上提
     ctx.beginPath(); ctx.arc(x, y, R * (0.82 + 0.18 * pulse), 0, 7); ctx.fill();
-    ctx.strokeStyle = '#e53935'; ctx.lineWidth = Math.max(1, s * 0.03);
+    ctx.strokeStyle = PAL.cinnabar; ctx.lineWidth = Math.max(1, s * 0.03);
     ctx.beginPath(); ctx.arc(x, y, R * 0.8, 0, 7); ctx.stroke();
     // 骷髅：drawSkull 的 size≈直径，控制在 R*1.45（弹入峰值也留在格内）
     drawSkull(x, y, R * 1.45 * scale);
     // 叉号强调（危险信号）
     const k = R * 0.52;
-    ctx.strokeStyle = '#ff5252'; ctx.lineWidth = Math.max(1.5, s * 0.045);
+    ctx.strokeStyle = PAL.cinnabarHi; ctx.lineWidth = Math.max(1.5, s * 0.045);   // 叉号用朱砂亮档，保住"危险"可辨度
     ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k);
     ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke();
 }
@@ -1518,7 +1519,8 @@ function drawMenu() {
     // x 从 20 让到 64，给左上角齿轮腾位
     const cx0 = MENU_M + 50;
     ctx.textAlign = 'left'; ctx.font = 'bold 15px sans-serif';
-    ctx.fillStyle = PAL.bronze; ctx.fillText('金币 ' + player.coins, cx0, TOP + 18);
+    // v5.9.3：金币与局内 HUD / 结算 / 图鉴统一走 fmtMoney（此前直接拼原始整数，玩家会读成"另一种货币"）
+    ctx.fillStyle = PAL.bronze; ctx.fillText('金币 ' + fmtMoney(player.coins), cx0, TOP + 18);
     ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻石 ' + player.gems, cx0, TOP + 42);
     ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.55);   // 12 → 13（红线 7）
     ctx.fillText('幸运+' + player.dropBuff + '%', cx0, TOP + 66);
@@ -1591,7 +1593,8 @@ function drawOpBar() {
     uiButtons.push({ key: 'leave', label: '撤离', x: L.leave.x, y: L.leave.y, w: L.leave.w, h: L.leave.h });
 }
 function drawGame() {
-    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.fillStyle = PAL.ink;   // v5.9.3 兜底对齐（原 #1a1c2c）
+    ctx.fillRect(0, 0, screenWidth, screenHeight);
     const d = CD();
     // ── HUD 遮罩块（A1：玄黑 90%→0，高 176）。块内相对位置固定，整块随安全区下移（红线 10）
     const hg = ctx.createLinearGradient(0, HUD_DY, 0, HUD_DY + HUD_ROWS.blockH);
