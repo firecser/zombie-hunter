@@ -277,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.9.1',    developer: '郭晓宇',
+    version: '5.9.2',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -2314,17 +2314,32 @@ const EULA = [
 ];
 // 按宽度折行（中文按字断，英文/数字按词断），返回行数组
 function wrapLines(text, maxW, size) {
+    // v5.9.2：逐字断行改成「字簇法」——标点并入前字、开括号吞后字，簇不可拆。
+    //
+    // 旧实现的漏洞（§49.1，设计师发现）：遇到禁则只并入一次就 cur=''，两个禁则连排（「）。」）
+    // 时第二个会重开新行 → 行首出现「。」。375 上第四节 `（微信小游戏的本地存储）。` 必然踩中。
+    // 旧实现还有第二个毛病：并入后不重判宽度 → 最多超宽 13px，被 clip 裁掉半个字。
+    // 换成字簇后，断点无论落在哪，标点都不可能成为行首，单行宽度也不可能超过 maxW。
+    //
+    // 自检：QA/check_wrap_v592.js —— 3 种度量（等宽/中英混排/厂商 ROM 更宽）× 7 档宽度 × EULA 全文，
+    // 断言「行首标点 0 / 行尾开括号 0 / 超宽 0 / 空行 0」。
     ctx.font = size + 'px sans-serif';
-    const NO_HEAD = '，。、；：？！）〕〉》」』】%,.;:?!)';   // 行首禁则：这些字符不许顶头
-    const out = [];
-    let cur = '';
-    for (const ch of String(text)) {
-        if (ctx.measureText(cur + ch).width > maxW && cur) {
-            if (NO_HEAD.includes(ch)) { out.push(cur + ch); cur = ''; continue; }   // 标点跟上一行，宁可略超宽
-            out.push(cur); cur = ch;
-        } else cur += ch;
+    const NO_HEAD = '，。、；：？！）〕〉》」』】%,.;:?!)';   // 不许出现在行首
+    const NO_TAIL = '（〔〈《「『【(';                       // 不许出现在行尾
+    const chars = [...String(text)], units = [];
+    for (const ch of chars) {
+        if (NO_HEAD.includes(ch) && units.length) units[units.length - 1] += ch;       // 标点粘前字
+        else if (NO_TAIL.includes(ch)) units.push(ch);                                 // 开括号自成一簇
+        else if (units.length && NO_TAIL.includes(units[units.length - 1].slice(-1)))
+            units[units.length - 1] += ch;                                             // 开括号吞后字
+        else units.push(ch);
     }
-    if (cur) out.push(cur);
+    const out = []; let s = '';
+    for (const u of units) {
+        if (ctx.measureText(s + u).width > maxW && s) { out.push(s); s = u; }
+        else s += u;
+    }
+    if (s) out.push(s);
     return out;
 }
 // 用户协议页：滚动文本（结构同图鉴，标题 + 可滚正文 + 返回）
@@ -2423,7 +2438,8 @@ function drawSetting() {
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.font = '13px sans-serif';
     info.forEach((t, i) => {
-        ctx.fillStyle = alpha(PAL.paper, 0.45);
+        // v5.9.2：45% = 3.75:1 不过 13px 正文 4.5 门槛（邮箱/备案号是审核员会逐字看的信息），提到 55% = 4.87
+        ctx.fillStyle = alpha(PAL.paper, 0.55);
         ctx.fillText(clipToWidth(t, screenWidth - 80, 13, ''), 44, infoTop + i * 22);
     });
     drawButton(settingBackButtons()[0], false);

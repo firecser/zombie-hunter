@@ -1,4 +1,4 @@
-// verify_v589.js — v5.8.9 D 侧接入（主界面换族 + 图鉴重做 + 设置页）// 真机第 4 批
+// verify_v592.js — v5.9.2 折行禁则 + 信息块对比度（承接 v5.9.1 全部项）// D 侧接入
 // 新增：顶部安全区（hudTopInset/HUD_DY 全覆盖 + cellAt/computeCellSize 同源）、
 //       战利品件数用绘制同字体测量、图鉴未获得只给问号（价格与品质线索保留）。
 // 用法：node verify_v580.js ["game copy.js"|"game.js"]
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.9\.1'/.test(txt), 'GAME_INFO.version = 5.9.1');
+ok(/version: '5\.9\.2'/.test(txt), 'GAME_INFO.version = 5.9.2');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -539,7 +539,7 @@ ok(/else if \(scene === 'setting'\) drawSetting\(\);/.test(txt) && /if \(scene =
 ok(!/scene === 'setting'[\s\S]{0,40}scene === 'game'/.test(txt), '设置入口不掺进对局流程');
 console.log('== v5.9.0 新增：设置页内容（用户协议 / 关于信息）==');
 ok(/const EULA = \[/.test(txt) && /一、协议的接受/.test(txt) && /九、协议更新与联系/.test(txt), '用户协议正文九节（按本游戏实际形态写：纯 IAA / 无内购 / 本地存档 / 仅 openid 进榜）');
-ok(/ctx\.fillText\(seg\.h, 28, y \+ 13\)/.test(txt) && /for \(const line of wrapLines\(seg\.b, cols, 13\)\)/.test(txt), '协议页按宽度折行渲染（中文按字断，长文不溢出画框）');
+ok(/function wrapLines\(text, maxW, size\)/.test(txt) && /for \(const line of wrapLines\(seg\.b, cols, 13\)\)/.test(txt), '协议页按宽度折行渲染（长文不溢出画框）');
 ok(/function eulaMaxScroll\(\)/.test(txt) && /eulaScroll = Math\.max\(0, Math\.min\(pageDrag\.s - dy, eulaMaxScroll\(\)\)\)/.test(txt), '协议页可滚（与图鉴共用 pageDrag 拖动状态）');
 ok(/icp: ''/.test(txt) && /if \(GAME_INFO\.icp\) info\.push\('备案号 ' \+ GAME_INFO\.icp\);/.test(txt), '备案号留字段：填了才显示，空则整行不画（不占位）');
 ok(/\{ key: 'eula', label: '用户协议'/.test(txt), '设置页有「用户协议」入口（隐私 / 协议 / 关于 三行）');
@@ -561,6 +561,22 @@ ok(/const titleX = Math\.min\(screenWidth \/ 2, menuSafeRight\(\) - titleW \/ 2\
     const x4 = Math.min(320 / 2, 226 - 60);              // 但 226−60=166 > 160，仍不生效 → 说明只在「安全右界 < 半宽+60」时才收
 const x5 = Math.min(320 / 2, 214 - 60);              // 真机 320（menuSafeRight=214）→ 154，标题右缘 214
     ok(x3 === 187.5 && x4 === 160 && x5 === 154, 'min() 三档实测：375 居中不动（187.5）、320 无胶囊仍居中（160）、320 真机收口到 154（右缘 214，距胶囊 12）');
+})();
+console.log('== v5.9.2 新增：中文折行字簇法 + 设置页信息块对比度 ==');
+ok(/const NO_TAIL = '（〔〈《「『【\('/.test(txt), '折行补了行尾禁则 NO_TAIL（开括号不许落在行尾）');
+ok(/if \(NO_HEAD\.includes\(ch\) && units\.length\) units\[units\.length - 1\] \+= ch;/.test(txt), '字簇法：禁则并入前字成簇（旧版并入一次就清空，连排禁则必漏）');
+ok(/开括号吞后字/.test(txt), '字簇法：开括号吞后字（「（微信」不会被拆到两行）');
+ok(!/out\.push\(cur \+ ch\); cur = ''; continue;/.test(txt), '旧的「并入一次就清空」写法已彻底退场（不留两套断行）');
+ok(/if \(ctx\.measureText\(s \+ u\)\.width > maxW && s\) \{ out\.push\(s\); s = u; \}/.test(txt), '按整簇判宽：单行不可能超 maxW（旧版并入后不重判，最多超 13px 被 clip 裁掉）');
+ok(/v5\.9\.2：45% = 3\.75:1/.test(txt), '设置页信息块 45% → 55%（3.75 不过 13px 正文 4.5）');
+(function () {
+    const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = rgb => 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+    const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const ink = [28, 36, 30], paper = [237, 231, 216];
+    const over = (fg, a) => fg.map((v, i) => Math.round(v * a + ink[i] * (1 - a)));
+    const c45 = cr(over(paper, 0.45), ink), c55 = cr(over(paper, 0.55), ink);
+    ok(c45 < 4.5 && c55 >= 4.5, '实算：宣纸 45% 对玄黑 ' + c45.toFixed(2) + '（不过）→ 55% ' + c55.toFixed(2) + '（过 4.5）');
 })();
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
