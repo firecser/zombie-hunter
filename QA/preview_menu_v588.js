@@ -23,7 +23,7 @@ function cut(a, b, label) {
 const ops = [];
 let st = { alpha: 1, font: '13px sans-serif', fill: '#000', stroke: '#000', lw: 1, align: 'left', baseline: 'alphabetic', tx: 0, ty: 0, rot: 0, sx: 1, sy: 1 };
 const stack = [];
-let pathPts = [], lastArc = false;
+let pathPts = [], lastArc = false, pendingRect = null;
 function cjkWidth(t, size) {
     let w = 0;
     for (const ch of t) {
@@ -52,15 +52,18 @@ const ctx = {
     set lineCap(v) { }, set lineJoin(v) { }, setLineDash() { },
     set textAlign(v) { st.align = v; }, get textAlign() { return st.align; },
     set textBaseline(v) { st.baseline = v; }, get textBaseline() { return st.baseline; },
+    rect(x, y, w, h) { pendingRect = { x, y, w, h }; },
+    clip() { st.clip = pendingRect; },
     measureText(t) { const m = /(\d+(?:\.\d+)?)px/.exec(st.font); return { width: cjkWidth(String(t), m ? +m[1] : 13) }; },
     fillRect(x, y, w, h) {
+        if (st.clip && (y + h < st.clip.y || y > st.clip.y + st.clip.h)) return;
         const p = [xf(x, y), xf(x + w, y), xf(x + w, y + h), xf(x, y + h)];
         if (isGrad(st.fill)) ops.push({ op: 'gradpoly', pts: p, g: st.fill, alpha: st.alpha });
         else ops.push({ op: 'polyfill', pts: p, color: st.fill, alpha: st.alpha });
     },
     createLinearGradient(x0, y0, x1, y1) { const g = { __grad: true, x0, y0, x1, y1, stops: [], addColorStop(p, c) { g.stops.push([p, c]); } }; return g; },
     createRadialGradient(cx, cy, r0, cx2, cy2, r1) { const g = { __grad: true, type: 'radial', cx, cy, r: r1, stops: [], addColorStop(p, c) { g.stops.push([p, c]); } }; return g; },
-    fillText(t, x, y) { const p = xf(x, y); ops.push({ op: 'text', t: String(t), x: p[0], y: p[1], font: st.font, color: st.fill, align: st.align, baseline: st.baseline, alpha: st.alpha }); },
+    fillText(t, x, y) { const p = xf(x, y); if (st.clip && (p[1] < st.clip.y - 12 || p[1] > st.clip.y + st.clip.h + 12)) return; ops.push({ op: 'text', t: String(t), x: p[0], y: p[1], font: st.font, color: st.fill, align: st.align, baseline: st.baseline, alpha: st.alpha }); },
     drawImage(im, a, b, c, d, e, f, g, h) {
         if (arguments.length >= 9) ops.push({ op: 'img', src: im.__src, sx: a, sy: b, sw: c, sh: d, dx: e, dy: f, dw: g, dh: h, alpha: st.alpha });
         else ops.push({ op: 'img', src: im.__src, sx: 0, sy: 0, sw: im.width, sh: im.height, dx: a, dy: b, dw: c, dh: d, alpha: st.alpha });
@@ -109,7 +112,7 @@ const btnSeg = cut('function drawButton(b, primary) {', '\nfunction ', 'drawButt
 const d9Seg = cut('function drawSlice9(k, x, y, w, h, ml, mt, mr, mb) {', '// 按钮按压态跟踪', 'drawSlice9');
 const gridSeg = cut('const MENU_M = 14, MENU_G = 8;', 'function menuButtons() {', 'D 栅格');
 const menuBtnSeg = cut('function menuButtons() {', '\nfunction ', 'menuButtons');
-const settingSeg = cut('function settingRows() {', '// 图鉴滚动（D §12-1', '设置页');
+const settingSeg = cut('const EULA = [', '// 图鉴滚动（D §12-1', '设置页+协议页');
 const palSeg = cut('const PAL = {', '// 单条绘制：槽 + 填充', 'PAL');
 const clipSeg = cut('function clipToWidth(text, maxW, size, weight) {', '\nfunction ', 'clipToWidth');
 const gearSeg = cut('function menuGearRect() {', '\nfunction drawMenu() {', '齿轮');
@@ -148,13 +151,13 @@ function fitText(text, x, y, maxWidth, size, weight) {
 ${menuBtnSeg}
 ${gearSeg}
 ${drawMenuSeg}
-if (SCENE === 'setting') drawSetting(); else drawMenu();
+if (SCENE === 'setting') drawSetting(); else if (SCENE === 'eula') drawEula(); else drawMenu();
 `;
 const names = ['__ctx', '__imgs', '__bg', '__W', '__H', '__player', '__diff', '__info', '__pl', '__fmt', '__day', '__huddy', '__scene'];
 const vals = [ctx, uiImgs, menuBgImg, W, H,
     { coins: 1234567, gems: 128, dropBuff: 10, level: 4, dailyLast: '', bestValue: {}, codex: { w1: 3 } },
     [{ name: '轻松', desc: '9×9 · 10 雷' }, { name: '标准', desc: '12×12 · 20 雷' }, { name: '硬核', desc: '16×16 · 54 雷' }],
-    { version: '5.8.8' }, null,
+    { name: '制霸新手村的骷髅怪', version: '5.9.0', developer: '郭晓宇', email: 'firecser@163.com', icp: '' }, null,
     (v) => '¥' + (v >= 10000 ? (v / 10000).toFixed(2) + '万' : String(v)),
     () => '2026-12-13', 0, SCENE];
 new Function(...names, code)(...vals);

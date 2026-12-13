@@ -276,8 +276,9 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.9',    developer: '郭晓宇',
+    version: '5.9.0',    developer: '郭晓宇',
     email: 'firecser@163.com',
+    icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
 
@@ -975,6 +976,7 @@ function handleTap(x, y, longPress) {
     if (scene === 'result') { resultTap(x, y); return; }
     if (scene === 'rank') { rankTap(x, y); return; }
     if (scene === 'setting') { settingTap(x, y); return; }
+    if (scene === 'eula') { eulaTap(x, y); return; }
     if (scene === 'codex') {   // v5.5.1 BUG-003：图鉴返回路由（此前缺失，真机困在图鉴页）
         for (const b of codexButtons()) {
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { scene = 'menu'; return; }
@@ -2281,6 +2283,60 @@ function shareLoot() {
         }, challenge ? (gap > 0 ? ('同盘挑战 · 差 ' + gap + ' 只') : '同盘挑战 · 已通关') : '');
     } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); shareBusy = false; }
 }
+// 用户协议正文。按本游戏的实际形态写（纯 IAA、无内购、无自建服务器、本地存档、仅用 openid 进排行榜），
+// 不抄通用模板——模板里动辄写「账号注销」「付费退款」，本项目没有这些，写了反而与实现不一致。
+const EULA = [
+    { h: '一、协议的接受' },
+    { b: '本协议是你与「制霸新手村的骷髅怪」开发者之间关于使用本小游戏的约定。开始游戏即表示你已阅读并同意本协议；如不同意，请停止使用。' },
+    { h: '二、服务内容' },
+    { b: '本游戏是一款免费休闲小游戏，无需注册账号、无任何内购付费项目。游戏内金币、钻石、装备等均为游戏数据，不具有现金价值，不可交易、不可兑换、不可提现。' },
+    { h: '三、登录与信息' },
+    { b: '游戏通过微信登录获取你的 openid（以及在授权后获取头像昵称），仅用于保存进度与展示排行榜。我们不会收集你的手机号、位置、通讯录等信息。详细说明见《隐私保护指引》。' },
+    { h: '四、数据存储' },
+    { b: '游戏进度保存在你的设备本地（微信小游戏的本地存储）。卸载小游戏、清理微信缓存、更换设备或更换微信号，均可能导致进度丢失，且无法恢复。请知悉并自行留意。' },
+    { h: '五、广告' },
+    { b: '游戏内提供激励视频广告，由第三方广告平台提供，观看完全自愿。不看广告不影响正常游玩与结算，仅无法获得对应的额外奖励。广告内容由广告平台负责。' },
+    { h: '六、行为规范' },
+    { b: '你不得使用外挂、脚本、模拟器等第三方工具修改游戏数据，不得利用漏洞获取不当利益，不得批量注册或干扰服务。违反者我们可限制其排行榜展示或停止提供服务。' },
+    { h: '七、未成年人' },
+    { b: '未成年人应在监护人指导下使用本游戏，并合理安排游戏时间。家长如发现孩子有不当消费或过度游玩，可通过下方邮箱联系我们。' },
+    { h: '八、服务变更与免责' },
+    { b: '我们可能对游戏内容、玩法、数值进行调整，或暂停、终止服务。因设备故障、网络异常、微信平台调整、不可抗力等导致的服务中断或数据丢失，我们在法律允许范围内不承担责任。' },
+    { h: '九、协议更新与联系' },
+    { b: '本协议可能随功能调整而更新，更新后在本页面展示。如对本协议有疑问，可发送邮件至 ' + 'firecser@163.com' + ' 与我们联系。' }
+];
+// 按宽度折行（中文按字断，英文/数字按词断），返回行数组
+function wrapLines(text, maxW, size) {
+    ctx.font = size + 'px sans-serif';
+    const NO_HEAD = '，。、；：？！）〕〉》」』】%,.;:?!)';   // 行首禁则：这些字符不许顶头
+    const out = [];
+    let cur = '';
+    for (const ch of String(text)) {
+        if (ctx.measureText(cur + ch).width > maxW && cur) {
+            if (NO_HEAD.includes(ch)) { out.push(cur + ch); cur = ''; continue; }   // 标点跟上一行，宁可略超宽
+            out.push(cur); cur = ch;
+        } else cur += ch;
+    }
+    if (cur) out.push(cur);
+    return out;
+}
+// 用户协议页：滚动文本（结构同图鉴，标题 + 可滚正文 + 返回）
+let eulaScroll = 0;
+function eulaBodyTop() { return 16 + Math.max(0, HUD_DY) + 92; }
+function eulaBodyBottom() { return screenHeight - Math.max(0, HUD_DY) - 88; }
+function eulaButtons() {
+    return [{ key: 'back', label: '返回', x: screenWidth / 2 - 90, y: screenHeight - Math.max(0, HUD_DY) - 72, w: 180, h: 44 }];
+}
+function eulaMaxScroll() {
+    const cols = screenWidth - 56;
+    let h = 0;
+    for (const seg of EULA) {
+        if (seg.h) h += 26 + 8;
+        else h += wrapLines(seg.b, cols, 13).length * 20;
+    }
+    return Math.max(0, h - (eulaBodyBottom() - eulaBodyTop()) + 8);
+}
+
 // ==================== 设置页（制作人 16:20 拍板：方案 A，仅在主界面有入口）====================
 // 只放真实可用的项：隐私政策调官方接口，关于显示版本。用户协议 / 备案号 / 联系邮箱待制作人给文本与号码再加，
 // 不留空占位（点了没反应比没有更糟）。
@@ -2288,7 +2344,8 @@ function settingRows() {
     const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
     const defs = [
         { key: 'privacy', label: '隐私保护指引', sub: '由微信平台提供，点击查看官方协议' },
-        { key: 'about', label: '关于', sub: '版本 v' + GAME_INFO.version }
+        { key: 'eula', label: '用户协议', sub: '游戏服务条款与使用约定' },
+        { key: 'about', label: '关于', sub: '版本 · 开发者 · 联系方式' }
     ];
     const h = 56;
     return defs.map((d, i) => ({ key: d.key, label: d.label, sub: d.sub,
@@ -2304,8 +2361,10 @@ function settingTap(x, y) {
                 } else {
                     toastMsg = { text: '隐私政策需在微信内查看', until: Date.now() + 1600 };
                 }
+            } else if (b.key === 'eula') {
+                eulaScroll = 0; scene = 'eula';
             } else if (b.key === 'about') {
-                toastMsg = { text: '制霸新手村的骷髅怪 · v' + GAME_INFO.version, until: Date.now() + 1800 };
+                toastMsg = { text: GAME_INFO.name + ' · v' + GAME_INFO.version + ' · ' + GAME_INFO.email, until: Date.now() + 2200 };
             }
             return;
         }
@@ -2350,11 +2409,68 @@ function drawSetting() {
         ctx.restore();
         uiButtons.push({ key: b.key, label: b.label, x: b.x, y: b.y, w: b.w, h: b.h });
     }
+    // 关于信息块（不可点，纯展示）：版本 / 开发者 / 邮箱 / 备案号（备案号为空则整行不画）
+    const infoTop = TOP + 108 + 3 * (56 + 10) + 6;
+    const info = ['版本 v' + GAME_INFO.version, '开发者 ' + GAME_INFO.developer, '联系邮箱 ' + GAME_INFO.email];
+    if (GAME_INFO.icp) info.push('备案号 ' + GAME_INFO.icp);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '13px sans-serif';
+    info.forEach((t, i) => {
+        ctx.fillStyle = alpha(PAL.paper, 0.45);
+        ctx.fillText(clipToWidth(t, screenWidth - 80, 13, ''), 44, infoTop + i * 22);
+    });
     drawButton(settingBackButtons()[0], false);
+}
+function eulaTap(x, y) {
+    for (const b of eulaButtons()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { scene = 'setting'; return; }
+    }
+}
+function drawEula() {
+    const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
+    ctx.fillStyle = PAL.ink; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.strokeStyle = alpha(PAL.bronze, 0.32); ctx.lineWidth = 1;
+    rr(16, TOP, screenWidth - 32, screenHeight - TOP - 16, 12); ctx.stroke();
+    ctx.strokeStyle = alpha(PAL.bronze, 0.16);
+    rr(20, TOP + 4, screenWidth - 40, screenHeight - TOP - 24, 8); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = alpha(PAL.paper, 0.98); ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('用户协议', screenWidth / 2, TOP + 36);
+    ctx.fillStyle = alpha(PAL.bronze, 0.42); ctx.fillRect(screenWidth / 2 - 46, TOP + 92, 92, 1);
+    ctx.save(); ctx.translate(screenWidth / 2, TOP + 92.5); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = alpha(PAL.cinnabar, 0.85); ctx.fillRect(-2, -2, 4, 4); ctx.restore();
+
+    const cols = screenWidth - 56, top = eulaBodyTop(), bot = eulaBodyBottom();
+    const scroll = Math.max(0, Math.min(eulaScroll, eulaMaxScroll()));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(20, top - 4, screenWidth - 40, bot - top + 8); ctx.clip();
+    let y = top - scroll;
+    for (const seg of EULA) {
+        if (seg.h) {
+            y += 8;
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillStyle = alpha(PAL.bronze, 0.95); ctx.font = 'bold 15px sans-serif';
+            ctx.fillText(seg.h, 28, y + 13);
+            y += 26;
+        } else {
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillStyle = alpha(PAL.paper, 0.78); ctx.font = '13px sans-serif';
+            for (const line of wrapLines(seg.b, cols, 13)) { ctx.fillText(line, 28, y + 10); y += 20; }
+        }
+    }
+    ctx.restore();
+    const maxS = eulaMaxScroll();
+    if (maxS > 0) {
+        const trackH = bot - top, barH = Math.max(24, trackH * trackH / (trackH + maxS));
+        const barY = top + (trackH - barH) * (scroll / maxS);
+        ctx.fillStyle = alpha(PAL.bronze, 0.22); ctx.fillRect(screenWidth - 12, top, 2, trackH);
+        ctx.fillStyle = alpha(PAL.bronze, 0.55); ctx.fillRect(screenWidth - 12, barY, 2, barH);
+    }
+    drawButton(eulaButtons()[0], false);
 }
 
 // 图鉴滚动（D §12-1：320×568 上 20 件只画得下 13 件，剩下 7 件玩家永远看不到也点不到）
-let codexScroll = 0, codexDrag = null;
+let codexScroll = 0, pageDrag = null;
 const CODEX_ROW = 28;
 function codexListTop() { return 16 + Math.max(0, HUD_DY) + 92; }
 function codexListBottom() { return screenHeight - Math.max(0, HUD_DY) - 88; }
@@ -2479,6 +2595,7 @@ function render() {
     else if (scene === 'result') drawResult();
     else if (scene === 'codex') drawCodex();
     else if (scene === 'setting') drawSetting();
+    else if (scene === 'eula') drawEula();
     else if (scene === 'rank') drawRank();
     drawToast();
 }
@@ -2496,22 +2613,24 @@ let touchStart = null;
 if (IS_WX) {
     wx.onTouchStart((e) => {
         const t = e.touches[0]; touchStart = { x: t.clientX, y: t.clientY, t: Date.now() };
-        if (scene === 'codex') codexDrag = { y: t.clientY, s: codexScroll, moved: false };   // 图鉴滚动起点
+        if (scene === 'codex' || scene === 'eula') pageDrag = { y: t.clientY, s: scene === 'codex' ? codexScroll : eulaScroll, moved: false };
         const hb = hitUiButton(t.clientX, t.clientY);        // v5.3.0 按压态：命中即记录，切图 press 态生效
         pressedLabel = hb ? hb.label : null;
     });
     if (wx.onTouchMove) wx.onTouchMove((e) => {
-        if (scene !== 'codex' || !codexDrag || !e.touches || !e.touches[0]) return;
-        const dy = e.touches[0].clientY - codexDrag.y;
-        if (Math.abs(dy) > 6) codexDrag.moved = true;
-        if (codexDrag.moved) codexScroll = Math.max(0, Math.min(codexDrag.s - dy, codexMaxScroll()));
+        if ((scene !== 'codex' && scene !== 'eula') || !pageDrag || !e.touches || !e.touches[0]) return;
+        const dy = e.touches[0].clientY - pageDrag.y;
+        if (Math.abs(dy) > 6) pageDrag.moved = true;
+        if (!pageDrag.moved) return;
+        if (scene === 'codex') codexScroll = Math.max(0, Math.min(pageDrag.s - dy, codexMaxScroll()));
+        else eulaScroll = Math.max(0, Math.min(pageDrag.s - dy, eulaMaxScroll()));
     });
     wx.onTouchEnd((e) => {
         if (!touchStart) return;
         const t = e.changedTouches[0];
         const longPress = (Date.now() - touchStart.t) > 420;
         pressedLabel = null;
-        if (codexDrag && codexDrag.moved) { codexDrag = null; touchStart = null; return; }   // 拖动不触发点击
+        if (pageDrag && pageDrag.moved) { pageDrag = null; touchStart = null; return; }   // 拖动不触发点击
         handleTap(t.clientX, t.clientY, longPress);
         touchStart = null;
     });
@@ -2520,22 +2639,24 @@ if (IS_WX) {
     canvas.addEventListener('mousedown', (e) => {
         const r = canvas.getBoundingClientRect();
         touchStart = { x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now() };
-        if (scene === 'codex') codexDrag = { y: e.clientY - r.top, s: codexScroll, moved: false };
+        if (scene === 'codex' || scene === 'eula') pageDrag = { y: e.clientY - r.top, s: scene === 'codex' ? codexScroll : eulaScroll, moved: false };
         pressedLabel = (hitUiButton(e.clientX - r.left, e.clientY - r.top) || {}).label || null;
     });
     canvas.addEventListener('mousemove', (e) => {
-        if (scene !== 'codex' || !codexDrag) return;
+        if ((scene !== 'codex' && scene !== 'eula') || !pageDrag) return;
         const r = canvas.getBoundingClientRect();
-        const dy = (e.clientY - r.top) - codexDrag.y;
-        if (Math.abs(dy) > 6) codexDrag.moved = true;
-        if (codexDrag.moved) codexScroll = Math.max(0, Math.min(codexDrag.s - dy, codexMaxScroll()));
+        const dy = (e.clientY - r.top) - pageDrag.y;
+        if (Math.abs(dy) > 6) pageDrag.moved = true;
+        if (!pageDrag.moved) return;
+        if (scene === 'codex') codexScroll = Math.max(0, Math.min(pageDrag.s - dy, codexMaxScroll()));
+        else eulaScroll = Math.max(0, Math.min(pageDrag.s - dy, eulaMaxScroll()));
     });
     canvas.addEventListener('mouseup', (e) => {
         if (!touchStart) return;
         const r = canvas.getBoundingClientRect();
         const longPress = (Date.now() - touchStart.t) > 420 || e.button === 2;
         pressedLabel = null;
-        if (codexDrag && codexDrag.moved) { codexDrag = null; touchStart = null; return; }
+        if (pageDrag && pageDrag.moved) { pageDrag = null; touchStart = null; return; }
         handleTap(e.clientX - r.left, e.clientY - r.top, longPress);
         touchStart = null;
     });
@@ -2544,6 +2665,7 @@ if (IS_WX) {
         if (e.key !== 'Escape') return;
         if (scene === 'game') scene = 'menu';
         else if (scene === 'rank' || scene === 'codex' || scene === 'setting') scene = 'menu';
+        else if (scene === 'eula') scene = 'setting';
     });
 }
 // ==================== 首次进入 ====================

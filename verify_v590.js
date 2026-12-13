@@ -16,7 +16,7 @@ function ok(cond, msg) {
 }
 
 console.log('== 版本 ==');
-ok(/version: '5\.[5-8]\.[0-9]'/.test(txt), "GAME_INFO.version ∈ 5.5.x–5.8.x");
+ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), "GAME_INFO.version ∈ 5.5.x–5.9.x");
 
 console.log('== 切图清单（51 项清单引用，废弃静态条 2 张不引用）==');
 const UI_FILES = [
@@ -147,13 +147,13 @@ ok(/mine_fallback/.test(txt), "mine_fallback 埋点");
 ok(/phase: 'after'/.test(txt) && /cellOpen: board\[cell\.r\]\[cell\.c\]\.open/.test(txt) && /killed: board\[cell\.r\]\[cell\.c\]\.killed/.test(txt), "点击后状态快照(after)");
 ok(/open: openedCount, found: foundCount, steps: stepsLeft, fc: firstClick/.test(txt), "enter 带 open/found/steps/fc/seed");
 console.log('== v5.7.5 新增：上限 54（拍板 A）==');
-ok(/version: '5\.[5-8]\.[0-9]'/.test(txt), "版本号 5.7.5→5.7.9（承接 v5.7.5 项放宽）");
+ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), "版本号 5.7.5→5.7.9（承接 v5.7.5 项放宽）");
 ok(/name = '无尽墓地'; cols = 16; rows = 16; mines = Math\.min\(54, 50 \+ \(n - 4\) \* 2\)/.test(txt), "levelCfg 上限 58→54（L317）");
 ok(!/Math\.min\(58, 50 \+ \(n - 4\)/.test(txt), "旧上限 58 已移除");
 ok(/v5\.7\.5 数值§25\/§26 拍板 A/.test(txt), "改动溯源注释在");
 ok(/16×16\/54→114/.test(txt), "预算注释更新 54→114");
 console.log('== v5.7.6 新增：P0\' 古墓皮换名 + 20 张切图接入 ==');
-ok(/version: '5\.[5-8]\.[0-9]'/.test(txt), "版本号 5.7.6→5.7.9（承接 v5.7.6 项放宽）");
+ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), "版本号 5.7.6→5.7.9（承接 v5.7.6 项放宽）");
 ok(/v5\.7\.6 P0' 古墓皮换名/.test(txt), "改动溯源注释在");
 // 20 条新名（顺序=ITEMS id 顺序），数据源：参数表 11.1 / P0_古墓珍宝20物@v1.html D 数组
 const NEW_NAMES = ['残破陶片','绳纹陶珠','青铜带钩','铜钱串','锈蚀铜剑','素面铜镜','琉璃珠串','兵马俑俑',
@@ -204,7 +204,7 @@ console.log('== v5.7.7 新增：首启登录页 / 教学关简化结算 / 结算
 const menuSeg = (txt.match(/function drawMenu\(\)[\s\S]*?\n\}/) || [''])[0];
 const tutSeg = (txt.match(/function drawTutorialResult\(\)[\s\S]*?\n\}/) || [''])[0];
 const resSeg = (txt.match(/function drawResult\(\)[\s\S]*?\n\}/) || [''])[0];
-ok(/version: '5\.[5-8]\.[0-9]'/.test(txt), '版本号 5.7.7→5.7.9');
+ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), '版本号 5.7.7→5.9.0');
 ok(/const SHOW_FREE_MODES = false;/.test(txt), 'SHOW_FREE_MODES 默认 false（正式版隐藏自由三档）');
 ok(/if \(SHOW_FREE_MODES\) DIFFICULTY\.forEach/.test(txt), '自由三档由 SHOW_FREE_MODES 包裹（内测改 true 即可）');
 ok(/function fitText\(text, x, y, maxWidth, size, weight\)/.test(txt), 'fitText 宽度约束工具函数存在');
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.8\.9'/.test(txt), 'GAME_INFO.version = 5.8.9');
+ok(/version: '5\.9\.0'/.test(txt), 'GAME_INFO.version = 5.9.0');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -528,8 +528,8 @@ ok(/rr\(16, TOP, screenWidth - 32, screenHeight - TOP - 16, 12\); ctx\.stroke\(\
 ok(/rr\(20, TOP \+ 4, screenWidth - 40, screenHeight - TOP - 24, 8\); ctx\.stroke\(\)/.test(txt), '图鉴内衬线 inset 20 / 圆角 8');
 ok(/const priceR = screenWidth - 28;/.test(txt), '图鉴价格右锚 W−28（旧版拼一条长串，最坏 293 > 320 可用 260 直接溢出）');
 ok(/function codexMaxScroll\(\)/.test(txt), '图鉴可滚（320×568 上 20 件只画得下 13 件，剩下 7 件旧版永远看不到）');
-ok(/let codexScroll = 0, codexDrag = null;/.test(txt) && /codexScroll = Math\.max\(0, Math\.min\(codexDrag\.s - dy, codexMaxScroll\(\)\)\)/.test(txt), '滚动量按拖动算并夹在 [0, maxScroll]');
-ok(/if \(codexDrag && codexDrag\.moved\) \{ codexDrag = null; touchStart = null; return; \}/.test(txt), '拖动超过 6px 不触发点击（否则一拖就点进下一个页面）');
+ok(/codexScroll = Math\.max\(0, Math\.min\(pageDrag\.s - dy, codexMaxScroll\(\)\)\)/.test(txt), '滚动量按拖动算并夹在 [0, maxScroll]');
+ok(/if \(pageDrag && pageDrag\.moved\) \{ pageDrag = null; touchStart = null; return; \}/.test(txt), '拖动超过 6px 不触发点击（否则一拖就点进下一个页面）');
 ok(/ctx\.fillRect\(screenWidth - 12, barY, 2, barH\)/.test(txt), '滚动指示条 2px（仅内容超出时出现）');
 // 设置
 ok(/function menuGearRect\(\)/.test(txt) && /function drawMenuGear\(\)/.test(txt), '主界面左上角齿轮（制作人拍板方案 A）');
@@ -537,6 +537,14 @@ ok(/if \(x >= G\.x && x <= G\.x \+ G\.w && y >= G\.y && y <= G\.y \+ G\.h\) \{ s
 ok(/wx\.openPrivacyContract/.test(txt), '隐私政策调 wx.openPrivacyContract（官方要求，禁止自建 HTML）');
 ok(/else if \(scene === 'setting'\) drawSetting\(\);/.test(txt) && /if \(scene === 'setting'\) \{ settingTap\(x, y\); return; \}/.test(txt), '设置页有独立绘制与点击分支');
 ok(!/scene === 'setting'[\s\S]{0,40}scene === 'game'/.test(txt), '设置入口不掺进对局流程');
+console.log('== v5.9.0 新增：设置页内容（用户协议 / 关于信息）==');
+ok(/const EULA = \[/.test(txt) && /一、协议的接受/.test(txt) && /九、协议更新与联系/.test(txt), '用户协议正文九节（按本游戏实际形态写：纯 IAA / 无内购 / 本地存档 / 仅 openid 进榜）');
+ok(/ctx\.fillText\(seg\.h, 28, y \+ 13\)/.test(txt) && /for \(const line of wrapLines\(seg\.b, cols, 13\)\)/.test(txt), '协议页按宽度折行渲染（中文按字断，长文不溢出画框）');
+ok(/function eulaMaxScroll\(\)/.test(txt) && /eulaScroll = Math\.max\(0, Math\.min\(pageDrag\.s - dy, eulaMaxScroll\(\)\)\)/.test(txt), '协议页可滚（与图鉴共用 pageDrag 拖动状态）');
+ok(/icp: ''/.test(txt) && /if \(GAME_INFO\.icp\) info\.push\('备案号 ' \+ GAME_INFO\.icp\);/.test(txt), '备案号留字段：填了才显示，空则整行不画（不占位）');
+ok(/\{ key: 'eula', label: '用户协议'/.test(txt), '设置页有「用户协议」入口（隐私 / 协议 / 关于 三行）');
+ok(/if \(scene === 'eula'\) \{ eulaTap\(x, y\); return; \}/.test(txt) && /else if \(scene === 'eula'\) drawEula\(\);/.test(txt), '协议页有独立绘制与点击分支');
+ok(!/codexDrag/.test(txt), '拖动状态已通用化（codexDrag → pageDrag，图鉴与协议页共用一套）');
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);
