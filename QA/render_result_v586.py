@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = sys.argv[1] if len(sys.argv) > 1 else 'out_result_v586.json'
-TAG = sys.argv[2] if len(sys.argv) > 2 else 'lose'
+TAG = sys.argv[2] if len(sys.argv) > 2 else 'img'
 
 data = json.load(open(os.path.join(ROOT, 'QA', NAME), encoding='utf-8'))
 W, H, ops = data['W'], data['H'], data['ops']
@@ -159,7 +159,7 @@ for op in ops:
                 ld.ellipse([op['x'] * S - rx, op['y'] * S - ry, op['x'] * S + rx, op['y'] * S + ry], fill=col + (al,))
             base.alpha_composite(layer)
 
-dst = os.path.join(ROOT, 'QA', '截图', 'result_v586_%s_%dx%d@2x.png' % (TAG, W, H))
+dst = os.path.join(ROOT, 'QA', '截图', '%s_%dx%d@2x.png' % (TAG, W, H))
 os.makedirs(os.path.dirname(dst), exist_ok=True)
 base.convert('RGB').save(dst)
 print('saved', dst, base.size)
