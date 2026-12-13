@@ -106,7 +106,7 @@ function opBarLayout() {
 // ==================== B1 冻结切图接入（v5.3.0 · 20 项全部冻结，规格见 UI/正式UI/slices/B1切图参数表_v1.md）====================
 // 切图均为透明底 @2x，逻辑坐标 = PNG 坐标 ÷ 2；未加载完成时一律走原程序化绘制兜底（fallback），任何环境可跑。
 const UI_SLICES = {
-    panel_default: 'images/ui/ui_common_panel_default@v1.png',        // 96×96 逻辑，九宫格 8/8/8/8
+    panel_default: 'images/ui/ui_common_panel_default@v2.png',        // 96×96 逻辑，九宫格 8/8/8/8（v5.10.2 换暖族，旧 @v1 蓝紫）
     panel_popup:   'images/ui/ui_common_panel_popup@v2.png',          // 128×128 逻辑，九宫格 12/12/12/12
     btn_p_normal:  'images/ui/ui_common_btn_primary_normal@v1.png',   // 112×64 逻辑，九宫格 16/12/16/16
     btn_p_press:   'images/ui/ui_common_btn_primary_press@v1.png',
@@ -277,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.10.1',    developer: '郭晓宇',
+    version: '5.10.2',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -834,15 +834,31 @@ function keepRateNow() {
     return Math.min(1, KEEP_BASE + KEEP_PROGRESS * (foundCount / Math.max(1, totalSkulls)));
 }
 // 行动力耗尽面板：补给（广告，自愿）或结算带出
-function refillButtons() {
-    const bw = 220, bh = 50, cx = screenWidth / 2;
-    const adGain = refillAdGain(), shareGain = refillShareGain();
+// v5.10.2 版式（UI §56.4 裁定「面板高随按钮数自适应」）：参数归 UI（具名间距），坐标实现归工程。
+// 改动只许动 REFILL_P 这几个数，禁止在 drawRefillPanel / refillButtons 里另写坐标字面量。
+const REFILL_P = { w: 340, titleC: 26, subC: 62, grayC: 92, btnTop: 142, btnW: 220, btnH: 50, btnGap: 12, padB: 20 };
+// 只决定「有几颗、什么字」，不碰坐标——坐标要等面板高算完（面板高又取决于颗数，先有鸡还是先有蛋）
+function refillPlan() {
     const btns = [];
     // 数值专家 §14.3 判定 B：广告/分享互斥，各 1 次（第2关广告+2/分享+1；其他盘广告40%/分享max(6,40%)）
-    if (refillUsed < refillAdMax() && !shareReviveUsed) btns.push({ key: 'refill', label: '看广告 · 行动力+' + adGain, primary: true, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 });
-    if (!shareReviveUsed && refillUsed === 0) btns.push({ key: 'share', label: '分享求助 · 行动力+' + shareGain, x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
-    btns.push({ key: 'settle', label: '结算带出', x: cx - bw / 2, w: bw, h: bh, y: screenHeight / 2 + 10 + (bh + 12) * btns.length });
+    if (refillUsed < refillAdMax() && !shareReviveUsed) btns.push({ key: 'refill', label: '看广告 · 行动力+' + refillAdGain(), primary: true });
+    if (!shareReviveUsed && refillUsed === 0) btns.push({ key: 'share', label: '分享求助 · 行动力+' + refillShareGain() });
+    btns.push({ key: 'settle', label: '结算带出' });
     return btns;
+}
+// H_panel = btnTop + n×btnH + (n−1)×btnGap + padB → 1颗=212 / 2颗=274 / 3颗=336（UI §56.4 公式）
+function refillPanelRect() {
+    const n = refillPlan().length;
+    const h = REFILL_P.btnTop + n * REFILL_P.btnH + (n - 1) * REFILL_P.btnGap + REFILL_P.padB;
+    return { x: screenWidth / 2 - REFILL_P.w / 2, y: screenHeight / 2 - h / 2, w: REFILL_P.w, h: h };
+}
+// 绘制与点击判定同调这一个函数（E1 单一真源：面板顶动，热区跟着动）
+function refillButtons() {
+    const R = refillPanelRect();
+    return refillPlan().map((b, i) => Object.assign(b, {
+        x: screenWidth / 2 - REFILL_P.btnW / 2, w: REFILL_P.btnW, h: REFILL_P.btnH,
+        y: R.y + REFILL_P.btnTop + i * (REFILL_P.btnH + REFILL_P.btnGap)
+    }));
 }
 function endGame(win, cashout, fee) {
     scene = 'result'; gameOverWin = win || !!cashout;
@@ -2608,19 +2624,21 @@ function drawToast() {
 // 行动力耗尽面板（叠在棋盘上）：补给或结算，按钮布局与点击同一来源
 function drawRefillPanel() {
     ctx.fillStyle = 'rgba(28,36,30,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);   // v5.10.0 遮罩=PAL.ink 86%
-    // B1 弹窗面板底板（补给弹层复用 panel_popup——参数表 4-4）
-    drawSlice9('panel_popup', screenWidth / 2 - 170, screenHeight / 2 - 146, 340, 350, 12, 12, 12, 12);
+    // v5.10.2 版式（UI §56.4）：面板高随按钮数自适应 212/274/336（原写死 350，1 颗时下方空 144px）
+    // 内容一律相对面板顶算 —— 面板始终以 screenHeight/2 为心，状态切换不横跳
+    const R = refillPanelRect();
+    drawSlice9('panel_popup', R.x, R.y, R.w, R.h, 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // v5.10.1 收口（UI §54.4 C 类③）：#ff5252 纯红出板 → #BE897C（朱砂→宣纸 40%，5.35:1；直换朱砂会掉到 2.67）
     ctx.fillStyle = '#BE897C'; ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 100);
+    ctx.fillText('行动力耗尽', screenWidth / 2, R.y + REFILL_P.titleC);
     // v5.10.1 收口（UI §54.4 补漏）：#cfd8dc → 宣纸 88%（10.30:1，视觉等价、版内）
     ctx.fillStyle = '#D4D0C2'; ctx.font = '14px sans-serif';
-    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, screenHeight / 2 - 64);
+    ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, R.y + REFILL_P.subC);
     if (refillUsed >= REFILL_MAX) {
         // v5.10.1 收口（UI §54.4 C 类②）：#6b7099 蓝紫 3.33:1 不达标 → #8F8F84 宣纸 55%（4.87:1）
         ctx.fillStyle = '#8F8F84'; ctx.font = '12px sans-serif';
-        ctx.fillText('今日补给已用完', screenWidth / 2, screenHeight / 2 - 34);
+        ctx.fillText('今日补给已用完', screenWidth / 2, R.y + REFILL_P.grayC);
     }
     refillButtons().forEach(b => drawButton(b, !!b.primary));
 }
