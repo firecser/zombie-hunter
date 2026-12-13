@@ -408,17 +408,16 @@ ok(/const heightOf = \(rows, over\) =>/.test(txt) && /while \(rows > 0 && height
 ok(/const close = \{ x: PX \+ PW - 44, y: PY, w: 44, h: 44, cx: PX \+ PW - 22, cy: PY \+ 22 \};/.test(txt), '右上角 × 热区 44×44（红线 2 下限），中心距面板右/上边 22');
 ok(/if \(L\.close && x >= L\.close\.x && x <= L\.close\.x \+ L\.close\.w/.test(txt), '× 的点击判定取 resultLayout（不与绘制各写一套）');
 ok(!/\{ key: 'menu'/.test(txt), '「返回主界面」已移出按钮组（A 方案：省 52，320 极限组合清单回到 2 行）');
-// 清单三列与 showOld
+// 清单两列（v5.8.8 删掉原价列后的真实公式；旧的 showOld 断言只验一个本地 lambda，代码里已无该分支 → 假绿，已替换）
 (function () {
-    const show = CW => (CW - 28 - 90 - 12 - 78) >= 52;
-    const nameMax = (CW, so) => CW - 28 - 90 - (so ? 12 + 78 : 0) - 4;
-    ok(show(272) === true && show(240) === false, 'showOld：375 内容宽 272 留原价列（名称 60）；320 的 240 收起原价（名称 118）');
-    ok(nameMax(272, true) === 60, '名称列 60 = 272−28−90−12−78−4（elements_B §7-2 同值）');
+    const nameMax = (CW, mIn, C_NOW, C_ARR) => (CW - mIn) - 24 - C_NOW - C_ARR - 6;
+    ok(nameMax(272, 14, 98, 22) === 108, '名称列 108 = 272−14−24−98−22−6（375 上 13px 约 8 汉字）');
+    ok(nameMax(240, 14, 98, 22) === 76, '名称列 76（320 内容宽 240 时）');
 })();
 ok(/const C_NOW = 98, C_ARR = 22, mIn = 14;/.test(txt) && !/C_OLD/.test(txt), '清单两列定宽 98/22（原价列删除，箭头槽 22 两侧各留 5.5）');
 ok(/clipToWidth\(it\.name, nameMax, 13, ''\)/.test(txt), '名称按 measureText 截断到名称列宽（不按字数，字体回退也不越界）');
 // 语义映射
-ok(/if \(mode === 'evac'\)/.test(txt) && /if \(mode === 'clear'\)/.test(txt) && /if \(kept <= 0\) return \{ label: '被抢'/.test(txt), '金额板三态语义：撤离/清剿/被抢（主金额一律「实际到手」）');
+ok(/if \(mode === 'evac'\)/.test(txt) && /if \(mode === 'clear'\)/.test(txt) && /if \(kept <= 0\) return \{ label: '被抢'/.test(txt), '金额板三态语义：撤离/清剿/被抢（主金额：保住/撤离/清剿走「实际到手」；被抢态走「被抢额」，副行注明到手 ¥0 —— 与下方 v5.9.2 断言一致）');
 ok(/guarPct: 100/.test(txt) && /guarPct: -1/.test(txt), '保底色档位跟随真实 rate（撤离 100% 落 g 档、清剿不出保底）');
 // B 侧 3 张切图
 (function () {
@@ -577,6 +576,14 @@ ok(/v5\.9\.2：45% = 3\.75:1/.test(txt), '设置页信息块 45% → 55%（3.75 
     const over = (fg, a) => fg.map((v, i) => Math.round(v * a + ink[i] * (1 - a)));
     const c45 = cr(over(paper, 0.45), ink), c55 = cr(over(paper, 0.55), ink);
     ok(c45 < 4.5 && c55 >= 4.5, '实算：宣纸 45% 对玄黑 ' + c45.toFixed(2) + '（不过）→ 55% ' + c55.toFixed(2) + '（过 4.5）');
+})();
+// 红档可达性守卫：guaranteeColor 的三档切点是 rate<0.4 红 / <0.8 黄 / 其余金，
+// 而 keepRateNow() = min(1, KEEP_BASE + KEEP_PROGRESS×进度)，KEEP_BASE=0.45 → lose 局 rate ∈ [45%,90%]，
+// 所以「红档」在当前数值下**永不出现**（ui_battle_bar_guarantee_r 是一张闲置切图）。
+// 这条不是缺陷，是事实登记：若将来 KEEP_BASE 放宽到 <0.40，红档会开始出现，此处会翻转提醒同步检查切图与文案。
+(function () {
+    const m = txt.match(/const KEEP_BASE = ([0-9.]+)/);
+    ok(m && parseFloat(m[1]) >= 0.4, '红档 rate<40% 不可达（KEEP_BASE=' + (m ? m[1] : '?') + '）：r 档切图当前为预留，放宽到 <0.40 需重看视觉');
 })();
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
