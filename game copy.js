@@ -277,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.10.0',    developer: '郭晓宇',
+    version: '5.10.1',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -1652,7 +1652,9 @@ function drawGame() {
                 ctx.font = 'bold ' + Math.floor(s * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 ctx.fillText(String(cell.adj), x + s / 2, y + s / 2);
             } else if (cell.adj === 0) {
-                ctx.fillStyle = '#3a3f5c'; ctx.font = Math.floor(s * 0.3) + 'px sans-serif';
+                ctx.fillStyle = alpha(PAL.bronze, 0.30); ctx.font = Math.floor(s * 0.3) + 'px sans-serif';
+                // v5.10.1 收口（我扫出、UI 未报）：adj=0 的「·」原 #3a3f5c 蓝紫出板
+                // 取青铜金 30% ≈ 1.62:1（原 1.55:1，肉眼等价），纯装饰点不承载阅读，视觉权重不变
                 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 ctx.fillText('·', x + s / 2, y + s / 2);
             }
@@ -2536,7 +2538,8 @@ function drawCodex() {
     for (const item of ITEMS) {
         const n = player.codex[item.id] || 0;
         const seen = n > 0;
-        const icol = seen ? QUALITY[item.qMax].color : '#4a4e56';
+        // v5.10.1 清理（UI §54.4 B 类）：旧三元 else 的 '#4a4e56' 是死值——seen=false 走问号分支、不调 drawItemIcon
+        const icol = QUALITY[item.qMax].color;
         // B3 第二批卡片底（v5.5.0）：六色空底按 qMax 九宫格绘制，装备图形叠加居中（切图未就绪则跳过，不影响原布局）
         // v5.8.0 U17：未获得也保留卡片底（品质线索留着），但整体压到 45% 透明度，与已获得一眼区分
         // 卡片中心 43（x 28..58），与 D 稿 D25a 同值
@@ -2590,13 +2593,15 @@ function drawToast() {
     if (toastMsg && toastMsg.until > now) {
         drawSlice9('panel_default', screenWidth / 2 - 130, 100, 260, 40, 8, 8, 8, 8) ||
         (ctx.fillStyle = 'rgba(15,52,96,0.92)', rr(screenWidth / 2 - 130, 100, 260, 40, 10), ctx.fill());
-        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px sans-serif';
+        // v5.10.1 收口（UI §54.4 补漏）：toast 文字纯白 #fff 出板 → 宣纸 100%（对玄黑 12.89:1）
+        ctx.fillStyle = PAL.paper; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '14px sans-serif';
         ctx.fillText(toastMsg.text, screenWidth / 2, 120);
     }
     if (adToast && adToast.until > now) {
         drawSlice9('panel_default', screenWidth / 2 - 120, screenHeight - 180, 240, 40, 8, 8, 8, 8) ||
         (ctx.fillStyle = 'rgba(0,0,0,0.8)', rr(screenWidth / 2 - 120, screenHeight - 180, 240, 40, 10), ctx.fill());
-        ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '13px sans-serif';
+        // v5.10.1 收口（UI §54.4 C 类①）：#ffc107 出板亮黄 → 青铜金（5.13:1，广告收益入口用强调色）
+        ctx.fillStyle = '#B08D4F'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '13px sans-serif';
         ctx.fillText(adToast.text, screenWidth / 2, screenHeight - 160);
     }
 }
@@ -2606,12 +2611,15 @@ function drawRefillPanel() {
     // B1 弹窗面板底板（补给弹层复用 panel_popup——参数表 4-4）
     drawSlice9('panel_popup', screenWidth / 2 - 170, screenHeight / 2 - 146, 340, 350, 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ff5252'; ctx.font = 'bold 26px sans-serif';
+    // v5.10.1 收口（UI §54.4 C 类③）：#ff5252 纯红出板 → #BE897C（朱砂→宣纸 40%，5.35:1；直换朱砂会掉到 2.67）
+    ctx.fillStyle = '#BE897C'; ctx.font = 'bold 26px sans-serif';
     ctx.fillText('行动力耗尽', screenWidth / 2, screenHeight / 2 - 100);
-    ctx.fillStyle = '#cfd8dc'; ctx.font = '14px sans-serif';
+    // v5.10.1 收口（UI §54.4 补漏）：#cfd8dc → 宣纸 88%（10.30:1，视觉等价、版内）
+    ctx.fillStyle = '#D4D0C2'; ctx.font = '14px sans-serif';
     ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, screenHeight / 2 - 64);
     if (refillUsed >= REFILL_MAX) {
-        ctx.fillStyle = '#6b7099'; ctx.font = '12px sans-serif';
+        // v5.10.1 收口（UI §54.4 C 类②）：#6b7099 蓝紫 3.33:1 不达标 → #8F8F84 宣纸 55%（4.87:1）
+        ctx.fillStyle = '#8F8F84'; ctx.font = '12px sans-serif';
         ctx.fillText('今日补给已用完', screenWidth / 2, screenHeight / 2 - 34);
     }
     refillButtons().forEach(b => drawButton(b, !!b.primary));

@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.10\.0'/.test(txt), 'GAME_INFO.version = 5.10.0');
+ok(/version: '5\.10\.[01]'/.test(txt), 'GAME_INFO.version ∈ 5.10.0–5.10.1');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -642,18 +642,23 @@ ok(!/rgba\(10,12,24/.test(txt), '深蓝黑遮罩已全部退场（改 PAL.ink 86
     const strip = l => l.replace(/\/\/.*$/, '');
     const OK = new Set(['#1C241E','#B08D4F','#EDE7D8','#9E4B3E','#C5AC7E','#AE6A5D','#E8E0CD','#262E27','#343526',
         '#594F32','#877041','#1E2620','#C09D90','#B99A63','#C1A776','#CAB48A','#D3C09D','#DCCDB1','#E4DAC4',
-        '#8F8F84','#D4D0C2',
-        '#4FC3F7','#81C784','#CFD8DC','#FFD54F','#FF8A65','#E57373','#BA68C8','#C58AF9','#FFA726','#FF5252','#FFFFFF','#000000']);
+        '#8F8F84','#D4D0C2','#BE897C',   // #BE897C = 朱砂#9E4B3E→宣纸#EDE7D8 40% 的派生值（UI §54.4），落在棱上不新增色相
+        '#4FC3F7','#81C784','#CFD8DC','#FFD54F','#FF8A65','#E57373','#BA68C8','#C58AF9','#FFA726','#FF5252']);
+    // v5.10.1：旧扫描只认 6 位 hex，`'#fff'` 这类 3 位简写直接漏掉（我上一轮就是这么漏的）→ 改为 3–8 位并展开
+    // 纯白/纯黑从白名单移除：本文件已无使用，留着等于给"出板色"开口子
     const fnSplit = t2 => {
         const idx = [...t2.matchAll(/^function (\w+)/gm)].map(m => [m.index, m[1]]);
         idx.push([t2.length, '__END__']);
         return idx.slice(0, -1).map(([st, nm], i) => [nm, t2.slice(st, idx[i + 1][0])]);
     };
     let visible = [], iconFn = [];
+    const HEAD = /#[0-9a-fA-F]{3,8}\b/g;
     for (const [nm, seg] of fnSplit(txt)) {
         for (const l of seg.split('\n')) {
-            for (const m of (strip(l).match(/#[0-9a-fA-F]{6}/g) || [])) {
-                const u = m.toUpperCase();
+            for (const m of (strip(l).match(HEAD) || [])) {
+                let s = m.slice(1);
+                if (s.length === 3) s = s.split('').map(c => c + c).join('');
+                const u = '#' + s.toUpperCase();
                 if (OK.has(u)) continue;
                 (nm === 'drawItemIcon' ? iconFn : visible).push(u);
             }
@@ -663,6 +668,35 @@ ok(!/rgba\(10,12,24/.test(txt), '深蓝黑遮罩已全部退场（改 PAL.ink 86
     console.log('    可见路径板外色 ' + visible.length + ' 次 / ' + vu.length + ' 种：' + vu.join(' '));
     console.log('    （另：drawItemIcon 程序化兜底 ' + iconFn.length + ' 次，单列不计入阈值；20 件图标切图已就位）');
     ok(visible.length < 20, '可见路径板外色 ' + visible.length + ' 次（UI §52.7 阈值 <20）');
+})();
+
+// ==================== v5.10.1：UI §54.4 C 类必清 + 两处漏报 + 我补的一处 ====================
+console.log('== v5.10.1 收口（UI §54.4：C 类可见路径 4 处 + 漏报 2 处 + 我扫出的 2 处）==');
+(() => {
+    const seg = (name) => (txt.match(new RegExp('function ' + name + '\\([^)]*\\)[\\s\\S]*?\\n\\}')) || [''])[0]
+        .split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+    const toast = seg('drawToast'), refill = seg('drawRefillPanel'), game = seg('drawGame'), codex = seg('drawCodex');
+    ok(toast && refill, 'drawToast / drawRefillPanel 两段已定位（否则下面全是空判据）');
+    // C 类①-④（UI 报）
+    ok(!/#ffc107/i.test(toast), 'adToast 文字 #ffc107 已清（→ 青铜金）');
+    ok(/#B08D4F/.test(toast), 'adToast 文字 = 青铜金 #B08D4F（5.13:1）');
+    ok(!/#ff5252/i.test(refill), 'refill 标题 #ff5252 已清');
+    ok(/#BE897C/.test(refill), 'refill 标题 = #BE897C（5.35:1；直换朱砂只有 2.67）');
+    ok(!/#6b7099/i.test(refill), 'refill 灰字 #6b7099 已清（旧 3.33:1 不达标）');
+    ok(/#8F8F84/.test(refill), 'refill 灰字 = #8F8F84（4.87:1）');
+    // 漏报 2 处（UI §54.4 尾段）
+    ok(!/#cfd8dc/i.test(refill), 'refill 副文字 #cfd8dc 已清');
+    ok(/#D4D0C2/.test(refill), 'refill 副文字 = #D4D0C2（10.30:1）');
+    // 我扫出的 2 处（UI 未报）
+    ok(!/#fff\b|#ffffff/i.test(toast), 'toast 文字纯白 #fff 已清（3 位简写，旧扫描口径漏的就是它）');
+    ok(/fillStyle = PAL\.paper/.test(toast), 'toast 文字 = PAL.paper（12.89:1）');
+    ok(!/#3a3f5c/i.test(game), '棋盘 adj=0 的「·」原 #3a3f5c 蓝紫已清');
+    ok(/alpha\(PAL\.bronze, 0\.30\)/.test(game), '「·」= 青铜金 30%（1.62:1，原 1.55:1 视觉等价）');
+    // B 类死值
+    ok(!/#4a4e56/i.test(codex), 'codex icol 的 #4a4e56 死值已清（seen=false 走问号分支，永不绘制）');
+    // A 类兜底必须留着（清了失败态会变丑，UI §54.4 裁定）
+    ok(['#2D332B', '#2d2f44', '#0f3460', '#22291F'].every(h => new RegExp(h, 'i').test(txt)),
+        'A 类兜底 4 处仍在位（切图加载失败态，不清是 UI 裁定，不是漏清）');
 })();
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
