@@ -116,7 +116,7 @@ const UI_SLICES = {
     btn_s_disable: 'images/ui/ui_common_btn_secondary_disable@v1.png',
     // v5.8.4 A 侧换图（UI §37 / slices_A@v2）：满出血 16 高 + 九宫格 8/1/8/1。
     // @v2 那 5 张是「8 高色带居中放在 16 高盒里」（实测不透明行仅 8–23 行），按 16 画只会得到 8 高细条，故整批换版。
-    bar_track:     'images/ui/ui_battle_bar_track@v2.png',            // 32×16 逻辑，九宫格 8/1/8/1
+    bar_track:     'images/ui/ui_battle_bar_track@v3.png',            // 32×16 逻辑，九宫格 8/1/8/1（v5.8.5：v2 玄黑槽在暗底 1.02:1 不可见，v3 下缘受光 3.48:1）
     bar_ap_normal: 'images/ui/ui_battle_bar_ap_normal@v3.png',        // 行动力填充·青铜金档（sp≥25%）
     bar_ap_warn:   'images/ui/ui_battle_bar_ap_warn@v3.png',          // 行动力填充·朱砂档（sp<25%）
     bar_guarantee_r: 'images/ui/ui_battle_bar_guarantee_r@v3.png',    // 保底填充·朱砂档（rate<40%）
@@ -270,7 +270,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.4',    developer: '郭晓宇',
+    version: '5.8.5',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -1484,11 +1484,17 @@ function drawOpBar() {
     ctx.restore();
 
     // 洞察（主行动：实底匾 + 眼形图标 + ×N）。无库存时压暗但保持可点——点了会明确告知「没有洞察符」
-    ctx.save(); ctx.globalAlpha = dim('洞察') * (n > 0 ? 1 : 0.45);
+    // v5.8.5：45% 整颗压会把青铜金外描边一起压到 1.86:1（连"这里有个按钮"都读不出），改分层：
+    //   底图 0.79 → 描边 3.09:1（≥3:1 非文字组件底线）、填充 15.8%（他要 12%，位图做不到更细）
+    //   图标/文字 0.62 → 宣纸 5.82:1、金 3.66:1
+    // 若将来要严格 12%，需设计师出 ui_btn_plaque_dim@v1（预压好的位图），代码不再动。
+    ctx.save(); ctx.globalAlpha = dim('洞察') * (n > 0 ? 1 : 0.79);
     if (!drawSlice9('btn_plaque', L.insight.x, L.insight.y, L.insight.w, L.insight.h, 16, 14, 16, 14)) {
         ctx.fillStyle = alpha(PAL.bronze, 0.9);
         rr(L.insight.x, L.insight.y, L.insight.w, L.insight.h, 8); ctx.fill();
     }
+    ctx.restore();
+    ctx.save(); ctx.globalAlpha = dim('洞察') * (n > 0 ? 1 : 0.62);
     ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'left';
     const ivTxt = '×' + n, ivW = ctx.measureText(ivTxt).width;
     const grpW = 20 + 6 + ivW, gx = L.insight.x + (L.insight.w - grpW) / 2, gy = L.insight.y + L.insight.h / 2;
@@ -1612,6 +1618,15 @@ function guaranteeColor(rate) {
     // 阈值同步切图 40% / 80%（BUG-009 的「数字与条同档」靠同源函数保证，不靠两处各写一套）
     return rate < 0.4 ? PAL.cinnabarHi : (rate < 0.8 ? PAL.bronzeHi : PAL.paperHi);
 }
+// 两色线性混合（sRGB 直接插值，和设计师 §39.2-① 的 mix(档位色, 宣纸, 55%) 同算法）
+function mixHex(a, b, t) {
+    const na = parseInt(a.slice(1), 16), nb = parseInt(b.slice(1), 16), h = (x, sh) => (x >> sh) & 255;
+    const ch = (sh) => Math.round(h(na, sh) * (1 - t) + h(nb, sh) * t);
+    return '#' + [16, 8, 0].map(sh => ch(sh).toString(16).padStart(2, '0')).join('');
+}
+// 数值（13/15px 文字）用色：条的低端色是给 231×16 的面积看的，13px 文字要另一个亮度档。
+// 未提亮时朱砂档对玄黑底只有 2.15:1（13px 文字底线 4.5:1），提亮 55% 后 6.37 / 7.96 / 11.37。
+function valueColor(rate) { return mixHex(guaranteeColor(rate), PAL.paper, 0.55); }
 // 单条绘制：槽 + 填充（内缩 1）+ 未就绪兜底。三处条只调这一个函数，避免各行参数漂移。
 function drawProgressBar(L, pct, key, fallbackColor) {
     const p = Math.max(0, Math.min(1, pct || 0));
@@ -1672,7 +1687,7 @@ function drawLootHud(d) {
     const y5 = HUD_ROWS.r5 + HUD_DY + HUD_H.r5 / 2;
     ctx.textAlign = 'left'; ctx.fillStyle = alpha(PAL.paper, 0.7); ctx.font = '13px sans-serif';
     ctx.fillText(tut ? '保护中' : '撤离保底', L5.labelX, y5);
-    ctx.textAlign = 'right'; ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = rc;
+    ctx.textAlign = 'right'; ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = valueColor(rate);   // v5.8.5：档位色提亮 55%（13px 文字 4.5:1 底线，条仍用原档位色）
     ctx.fillText(Math.round(rate * 100) + '%', L5.valRight, y5);
     const gKey = rate < 0.4 ? 'bar_guarantee_r' : (rate < 0.8 ? 'bar_guarantee_y' : 'bar_guarantee_g');
     drawProgressBar(L5, rate, gKey, rc);

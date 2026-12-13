@@ -1,0 +1,18 @@
+{
+  "_doc": "上线资产基线：这里的 md5 是入库时刻的字节，是唯一可信基线。设计师目录里同名文件若与这里不一致，说明她原地改了稿（需要 bump @vN），不影响已上线版本。",
+  "_version": "5.8.5",
+  "files": {
+    "ui_battle_bar_track@v3.png": "dffc7f9dd812fdaffa389f23413893b2",
+    "ui_battle_bar_ap_normal@v3.png": "03093ac5ad72951fbdd555f5c0d4bc16",
+    "ui_battle_bar_ap_warn@v3.png": "377c24d7ff55ccb626b54e73a54e90ee",
+    "ui_battle_bar_guarantee_r@v3.png": "3ca0eb5d45deb37972f4f4f3cfd1c001",
+    "ui_battle_bar_guarantee_y@v3.png": "5685413ba66ed9e0b42f2ec25f6526db",
+    "ui_battle_bar_guarantee_g@v3.png": "a7097b72e59aa09ae4bbf9d735796972",
+    "ui_btn_outline@v1.png": "62a7a6e59ea135f8255906f306d59552",
+    "ui_btn_plaque@v2.png": "d8b180505a0bff180b1f0f5f319eeaa9",
+    "ui_btn_danger@v1.png": "dfdc70d9c3d40c59db1a40289dbbbe61",
+    "icon_coin@v1.png": "ced174b194031c8eb89799cdfa46d876",
+    "icon_gem@v1.png": "d03e04be32bc9313e947cecbb59d74cc",
+    "icon_insight@v1.png": "def6e3e76848e607bfeda2121a7fa497"
+  }
+}
