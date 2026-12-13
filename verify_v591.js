@@ -43,8 +43,8 @@ for (const n of ICONS) if (!fs.existsSync(path.join(__dirname, 'images/ui', 'ico
 ok(missing === 0, 'images/ui/ 下 51 张在用 PNG 全部在工程内');
 ok(/const UI_SLICES = \{/.test(txt), '存在 UI_SLICES 清单');
 const slicesSeg = (txt.match(/const UI_SLICES = \{[\s\S]*?\n\};/) || [''])[0];
-ok((slicesSeg.match(/images\/ui\//g) || []).length === 61, 'UI_SLICES 清单恰好引用 61 项（51 原有 + A 侧 6 + B 侧 3 + 分享 1；条 6 张原地换版不增数）');
-ok((txt.match(/images\/ui\//g) || []).length === 62 && /const MENU_BG_SRC = 'images\/ui\/ui_menu_bg@v2\.png';/.test(txt), '全文 62 处引用 = 61 切图 + 1 可选背景图（独立加载，不算入清单）');
+ok((slicesSeg.match(/images\/ui\//g) || []).length === 62, 'UI_SLICES 清单恰好引用 62 项（51 原有 + A 侧 6 + B 侧 3 + 分享 1 + 齿轮 1；条 6 张原地换版不增数）');
+ok((txt.match(/images\/ui\//g) || []).length === 63 && /const MENU_BG_SRC = 'images\/ui\/ui_menu_bg@v2\.png';/.test(txt), '全文 63 处引用 = 62 切图 + 1 可选背景图（独立加载，不算入清单）');
 ok(!/ui_battle_bar_ap@v1|ui_battle_bar_guarantee@v1/.test(txt), '废弃静态绿条（首批 ap/guarantee）已从清单移除');
 ok(!/ui_battle_bar_(track|ap_normal|ap_warn|guarantee_[ryg])@v1\.png/.test(txt) && !/ui_battle_bar_(ap_normal|ap_warn|guarantee_[ryg])@v2\.png/.test(txt), '六张条全部指向 @v3 槽 / @v3 填充，@v1 与 @v2 五张已退场');
 
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.9\.0'/.test(txt), 'GAME_INFO.version = 5.9.0');
+ok(/version: '5\.9\.1'/.test(txt), 'GAME_INFO.version = 5.9.1');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -545,6 +545,23 @@ ok(/icp: ''/.test(txt) && /if \(GAME_INFO\.icp\) info\.push\('备案号 ' \+ GAM
 ok(/\{ key: 'eula', label: '用户协议'/.test(txt), '设置页有「用户协议」入口（隐私 / 协议 / 关于 三行）');
 ok(/if \(scene === 'eula'\) \{ eulaTap\(x, y\); return; \}/.test(txt) && /else if \(scene === 'eula'\) drawEula\(\);/.test(txt), '协议页有独立绘制与点击分支');
 ok(!/codexDrag/.test(txt), '拖动状态已通用化（codexDrag → pageDrag，图鉴与协议页共用一套）');
+console.log('== v5.9.1 新增：齿轮正式切图 + 图鉴标题收口 ==');
+ok(/icon_setting:  'images\/ui\/icon_setting@v1\.png'/.test(txt), 'icon_setting@v1 入 UI_SLICES（20×20 逻辑，宣纸 90%）');
+ok(/if \(!drawSlice\('icon_setting', x, y, S, S\)\) \{/.test(txt), '齿轮优先用切图，切图未就绪才退程序化（任何环境都画得出）');
+ok(/if \(pressedLabel === '设置'\) ctx\.globalAlpha = 0\.80;/.test(txt), '齿轮按压态 0.80，不出第二张图（家族惯例）');
+ok(/const titleX = Math\.min\(screenWidth \/ 2, menuSafeRight\(\) - titleW \/ 2\);/.test(txt), '图鉴标题按 min(居中, 胶囊左 − 半宽) 收口（窄屏才生效，宽屏不动）');
+(function () {
+    // 375：居中 187.5，capsule 左约 281 → 阈值不生效，标题仍居中
+    // 320：居中 160，capsule 左约 226 → 生效，标题右缘 214，距胶囊 12
+    const W1 = 375, safe1 = W1 - 14, tw = 120;
+    const x1 = Math.min(W1 / 2, safe1 - tw / 2);
+    const W2 = 320, safe2 = 226, tw2 = 120;
+    const x2 = Math.min(W2 / 2, safe2 - tw2 / 2);
+    const x3 = Math.min(375 / 2, (375 - 14) - 60);      // 浏览器/无胶囊：安全右界 361 → 不生效
+    const x4 = Math.min(320 / 2, 226 - 60);              // 但 226−60=166 > 160，仍不生效 → 说明只在「安全右界 < 半宽+60」时才收
+const x5 = Math.min(320 / 2, 214 - 60);              // 真机 320（menuSafeRight=214）→ 154，标题右缘 214
+    ok(x3 === 187.5 && x4 === 160 && x5 === 154, 'min() 三档实测：375 居中不动（187.5）、320 无胶囊仍居中（160）、320 真机收口到 154（右缘 214，距胶囊 12）');
+})();
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

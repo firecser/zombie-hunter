@@ -90,7 +90,8 @@ const IMGROOT = path.join(ROOT, 'images', 'ui');
 const FILE = {
     btn_p_normal: 'ui_common_btn_primary_normal@v1.png', btn_p_press: 'ui_common_btn_primary_press@v1.png',
     btn_p_disable: 'ui_common_btn_primary_disable@v1.png', btn_s_normal: 'ui_common_btn_secondary_normal@v1.png',
-    btn_s_press: 'ui_common_btn_secondary_press@v1.png', btn_s_disable: 'ui_common_btn_secondary_disable@v1.png'
+    btn_s_press: 'ui_common_btn_secondary_press@v1.png', btn_s_disable: 'ui_common_btn_secondary_disable@v1.png',
+    icon_setting: 'icon_setting@v1.png'
 };
 function pngSize(p) { const b = fs.readFileSync(p); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) }; }
 const uiImgs = {};

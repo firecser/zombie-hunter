@@ -1,6 +1,6 @@
 {
-  "_doc": "上线资产基线：这里的 md5 是入库时刻的字节，是唯一可信基线。设计师目录里同名文件若与这里不一致，说明她原地改了稿（需要 bump @vN），不影响已上线版本。设计师 §43.5 已提供 ONLY= 过滤，无关图不再重编码。",
-  "_version": "5.8.8",
+  "_doc": "上线资产基线：这里的 md5 是入库时刻的字节，是唯一可信基线。设计师目录里同名文件若与这里不一致，说明她原地改了稿（需要 bump @vN），不影响已上线版本。设计师 §43.5 已提供 ONLY= 过滤，无关图不再重编码。 v5.9.1 增 icon_setting@v1（齿轮，宣纸 90%）。",
+  "_version": "5.9.1",
   "files": {
     "ui_battle_bar_track@v4.png": "98a4756ad2521521196af6fb761ebd7c",
     "ui_battle_bar_ap_normal@v3.png": "03093ac5ad72951fbdd555f5c0d4bc16",
@@ -17,6 +17,7 @@
     "icon_share@v1.png": "281b484532b5050c9d6ca78bbf4db6ee",
     "ui_panel_card@v1.png": "b90c105b65e54782d75642c93f685c80",
     "ui_seal_teach@v1.png": "430e13e7e97e7b20cfa04fbfacf623e4",
-    "ui_seal_fail@v1.png": "09494dc44042aba9443f3d4f639383b4"
+    "ui_seal_fail@v1.png": "09494dc44042aba9443f3d4f639383b4",
+    "icon_setting@v1.png": "4b8f2f8a34c967728a8e0d75a53b5872"
   }
 }

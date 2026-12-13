@@ -130,6 +130,7 @@ const UI_SLICES = {
     icon_gem:      'images/ui/icon_gem@v1.png',                       // 12×12 逻辑，整图
     icon_insight:  'images/ui/icon_insight@v1.png',                   // 20×20 逻辑，整图
     icon_share:    'images/ui/icon_share@v1.png',                     // 20×20 逻辑，整图（结算页左上角，与右上角 × 对称）
+    icon_setting:  'images/ui/icon_setting@v1.png',                   // 20×20 逻辑，整图（主界面左上角齿轮，宣纸 90%）
     // v5.8.6 B 侧（结算面板）：面板 296×314 九宫格 22/22/22/22，396 拉到 316–630 不变形；
     // 结印 72×72 整图（图内四周 4 透明边，视觉 64），成功/失败两张同几何
     panel_card:    'images/ui/ui_panel_card@v1.png',                  // 296×314 逻辑，九宫格 22/22/22/22
@@ -276,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.9.0',    developer: '郭晓宇',
+    version: '5.9.1',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -1482,20 +1483,26 @@ function menuGearRect() {
     const TOP = 16 + Math.max(0, HUD_DY);
     return { x: MENU_M, y: TOP, w: 44, h: 44, cx: MENU_M + 22, cy: TOP + 22 };
 }
+// v5.9.1：换设计师正式切图 icon_setting@v1（20×20 / 40×40 @2x，宣纸 90% = 10.68:1，1.5px，8 齿 + 中心孔）。
+// 按压态不出新图，整层 alpha 0.80（家族惯例）。切图未就绪时退程序化，同形同色，任何环境画得出。
 function drawMenuGear() {
-    const G = menuGearRect(), r = 9;
+    const G = menuGearRect(), S = 20;
+    const x = G.cx - S / 2, y = G.cy - S / 2;
     ctx.save();
-    ctx.strokeStyle = alpha(PAL.paper, pressedLabel === '设置' ? 0.9 : 0.62);
-    ctx.lineWidth = 1.5; ctx.lineCap = 'butt';
-    ctx.beginPath(); ctx.arc(G.cx, G.cy, r * 0.62, 0, Math.PI * 2); ctx.stroke();
-    for (let i = 0; i < 8; i++) {
-        const a = i * Math.PI / 4;
-        ctx.beginPath();
-        ctx.moveTo(G.cx + Math.cos(a) * r * 0.62, G.cy + Math.sin(a) * r * 0.62);
-        ctx.lineTo(G.cx + Math.cos(a) * r, G.cy + Math.sin(a) * r);
-        ctx.stroke();
+    if (pressedLabel === '设置') ctx.globalAlpha = 0.80;
+    if (!drawSlice('icon_setting', x, y, S, S)) {
+        const r = 9;
+        ctx.strokeStyle = alpha(PAL.paper, 0.9); ctx.lineWidth = 1.5; ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.arc(G.cx, G.cy, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+            const a = i * Math.PI / 4;
+            ctx.beginPath();
+            ctx.moveTo(G.cx + Math.cos(a) * r * 0.62, G.cy + Math.sin(a) * r * 0.62);
+            ctx.lineTo(G.cx + Math.cos(a) * r, G.cy + Math.sin(a) * r);
+            ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(G.cx, G.cy, r * 0.22, 0, Math.PI * 2); ctx.stroke();
     }
-    ctx.beginPath(); ctx.arc(G.cx, G.cy, r * 0.24, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 }
 function drawMenu() {
@@ -2487,9 +2494,12 @@ function drawCodex() {
     ctx.strokeStyle = alpha(PAL.bronze, 0.16);
     rr(20, TOP + 4, screenWidth - 40, screenHeight - TOP - 24, 8); ctx.stroke();
     // 标题：24px 宣纸 98%（旧 #ffc107 是第 5 色相）
+    // 标题锚：居中和「胶囊左 − 半宽」取小者。min() 只在胶囊压到居中标题时才生效（窄屏收、宽屏不动）。
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = alpha(PAL.paper, 0.98); ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('战利品图鉴', screenWidth / 2, TOP + 36);
+    const titleW = ctx.measureText('战利品图鉴').width;
+    const titleX = Math.min(screenWidth / 2, menuSafeRight() - titleW / 2);
+    ctx.fillText('战利品图鉴', titleX, TOP + 36);
     const got = ITEMS.filter(x => player.codex[x.id]).length;
     ctx.fillStyle = alpha(PAL.paper, 0.62); ctx.font = '13px sans-serif';
     fitText('已见过 ' + got + '/' + ITEMS.length + ' 种 · 颜色 = 最高品质价', screenWidth / 2, TOP + 60, screenWidth - 56, 13, '');
