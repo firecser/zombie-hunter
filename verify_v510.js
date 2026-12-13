@@ -1,4 +1,4 @@
-// verify_v593.js — v5.9.3 金币格式化 + money_board 死资源清理 + 兜底色对齐（承接 v5.9.2 全部项）
+// verify_v510.js — v5.10.0 换皮收口（A 类 15 张 @v2 + 6 组配色）// 承接 v5.9.3 全部项
 // 新增：顶部安全区（hudTopInset/HUD_DY 全覆盖 + cellAt/computeCellSize 同源）、
 //       战利品件数用绘制同字体测量、图鉴未获得只给问号（价格与品质线索保留）。
 // 用法：node verify_v580.js ["game copy.js"|"game.js"]
@@ -16,7 +16,7 @@ function ok(cond, msg) {
 }
 
 console.log('== 版本 ==');
-ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), "GAME_INFO.version ∈ 5.5.x–5.9.x");
+ok(/version: '5\.(9|10)\.[0-9]'/.test(txt), '版本号 ∈ 5.9.x–5.10.x');
 
 console.log('== 切图清单（51 项清单引用，废弃静态条 2 张不引用）==');
 const UI_FILES = [
@@ -147,13 +147,13 @@ ok(/mine_fallback/.test(txt), "mine_fallback 埋点");
 ok(/phase: 'after'/.test(txt) && /cellOpen: board\[cell\.r\]\[cell\.c\]\.open/.test(txt) && /killed: board\[cell\.r\]\[cell\.c\]\.killed/.test(txt), "点击后状态快照(after)");
 ok(/open: openedCount, found: foundCount, steps: stepsLeft, fc: firstClick/.test(txt), "enter 带 open/found/steps/fc/seed");
 console.log('== v5.7.5 新增：上限 54（拍板 A）==');
-ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), "版本号 5.7.5→5.7.9（承接 v5.7.5 项放宽）");
+ok(/version: '5\.(9|10)\.[0-9]'/.test(txt), '版本号 ∈ 5.9.x–5.10.x');
 ok(/name = '无尽墓地'; cols = 16; rows = 16; mines = Math\.min\(54, 50 \+ \(n - 4\) \* 2\)/.test(txt), "levelCfg 上限 58→54（L317）");
 ok(!/Math\.min\(58, 50 \+ \(n - 4\)/.test(txt), "旧上限 58 已移除");
 ok(/v5\.7\.5 数值§25\/§26 拍板 A/.test(txt), "改动溯源注释在");
 ok(/16×16\/54→114/.test(txt), "预算注释更新 54→114");
 console.log('== v5.7.6 新增：P0\' 古墓皮换名 + 20 张切图接入 ==');
-ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), "版本号 5.7.6→5.7.9（承接 v5.7.6 项放宽）");
+ok(/version: '5\.(9|10)\.[0-9]'/.test(txt), '版本号 ∈ 5.9.x–5.10.x');
 ok(/v5\.7\.6 P0' 古墓皮换名/.test(txt), "改动溯源注释在");
 // 20 条新名（顺序=ITEMS id 顺序），数据源：参数表 11.1 / P0_古墓珍宝20物@v1.html D 数组
 const NEW_NAMES = ['残破陶片','绳纹陶珠','青铜带钩','铜钱串','锈蚀铜剑','素面铜镜','琉璃珠串','兵马俑俑',
@@ -204,7 +204,7 @@ console.log('== v5.7.7 新增：首启登录页 / 教学关简化结算 / 结算
 const menuSeg = (txt.match(/function drawMenu\(\)[\s\S]*?\n\}/) || [''])[0];
 const tutSeg = (txt.match(/function drawTutorialResult\(\)[\s\S]*?\n\}/) || [''])[0];
 const resSeg = (txt.match(/function drawResult\(\)[\s\S]*?\n\}/) || [''])[0];
-ok(/version: '5\.[5-9]\.[0-9]'/.test(txt), '版本号 5.7.7→5.9.0');
+ok(/version: '5\.(9|10)\.[0-9]'/.test(txt), '版本号 ∈ 5.9.x–5.10.x');
 ok(/const SHOW_FREE_MODES = false;/.test(txt), 'SHOW_FREE_MODES 默认 false（正式版隐藏自由三档）');
 ok(/if \(SHOW_FREE_MODES\) DIFFICULTY\.forEach/.test(txt), '自由三档由 SHOW_FREE_MODES 包裹（内测改 true 即可）');
 ok(/function fitText\(text, x, y, maxWidth, size, weight\)/.test(txt), 'fitText 宽度约束工具函数存在');
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.9\.3'/.test(txt), 'GAME_INFO.version = 5.9.3');
+ok(/version: '5\.10\.0'/.test(txt), 'GAME_INFO.version = 5.10.0');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -423,7 +423,7 @@ ok(/guarPct: 100/.test(txt) && /guarPct: -1/.test(txt), '保底色档位跟随�
 (function () {
     const crypto = require('crypto');
     const man = JSON.parse(fs.readFileSync(path.join(__dirname, 'QA/slice_manifest.json'), 'utf8'));
-    const need = { 'ui_panel_card@v1.png': [592, 628], 'ui_seal_teach@v1.png': [144, 144], 'ui_seal_fail@v1.png': [144, 144] };
+    const need = { 'ui_panel_card@v1.png': [592, 628], 'ui_seal_teach@v1.png': [144, 144], 'ui_seal_fail@v2.png': [144, 144] };
     let bad = 0;
     for (const f in need) {
         const a = path.join(__dirname, 'images/ui', f);
@@ -599,6 +599,70 @@ ok(/alpha\(PAL\.cinnabar, 0\.30 \+ 0\.34 \* pulse\)/.test(txt), '兜底光晕 al
 (function () {
     const fs2 = require('fs'), p2 = require('path');
     ok(!fs2.existsSync(p2.join(__dirname, 'images/ui', 'ui_result_money_board@v1.png')), 'money_board PNG 已删除（包体 -1 张，交付目录仍留档可回滚）');
+})();
+console.log('== v5.10.0 新增：换皮收口（A 类 15 张 @v2 + 6 组配色）==');
+(function () {
+    const need = ['ui_battle_loot_badge_q0','ui_battle_loot_badge_q1','ui_battle_loot_badge_q2','ui_battle_loot_badge_q3',
+        'ui_battle_loot_badge_q4','ui_battle_loot_badge_q5','ui_codex_card_q1','ui_codex_card_q2','ui_codex_card_q3',
+        'ui_codex_card_q4','ui_codex_card_q5','ui_common_panel_popup','ui_battle_skeleton_f1','ui_battle_skeleton_f2','ui_seal_fail'];
+    const bad = need.filter(n => txt.indexOf(n + '@v2.png') < 0);
+    ok(bad.length === 0, 'A 类 15 张全部指向 @v2' + (bad.length ? '（缺 ' + bad.join(',') + '）' : ''));
+    ok(txt.indexOf('ui_codex_card_q0@v2.png') < 0, 'codex_card_q0 保持 @v1（q0 永不触发，UI 未出也不该出）');
+})();
+(function () {
+    const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = h => { const n = parseInt(h.slice(1), 16); return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
+    const pairs = [['#4a4e69', '#594F32'], ['#6b7099', '#877041'], ['#0f3460', '#343526'], ['#16213e', '#1C241E']];
+    let bad = 0;
+    pairs.forEach(([o, n]) => { if (Math.abs(L(o) - L(n)) > 0.002) { console.log('    L 偏差:', o, n, Math.abs(L(o) - L(n)).toFixed(4)); bad++; } });
+    ok(bad === 0, '棋盘 4 色换暖轴后明度层级逐位不变（ΔL≤0.002）');
+})();
+ok(/#594F32/.test(txt) && /#877041/.test(txt) && /#343526/.test(txt), '未开格 / 高光 / 网格已是 UI 定稿值');
+(function () {
+    const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = h => { const n = parseInt(h.slice(1), 16); return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
+    const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const steps = ['#B08D4F','#B99A63','#C1A776','#CAB48A','#D3C09D','#DCCDB1','#E4DAC4','#EDE7D8'];
+    let mono = true, minD = 1;
+    for (let i = 1; i < steps.length; i++) { const d = L(steps[i]) - L(steps[i - 1]); if (d <= 0.04) mono = false; minD = Math.min(minD, d); }
+    ok(mono && cr(steps[0], '#1C241E') >= 4.5, '数字 8 档明度单调（相邻 ΔL 最小 ' + minD.toFixed(3) + '）、最低档 ' + cr(steps[0], '#1C241E').toFixed(2) + ':1 过 4.5');
+})();
+ok(!/#b0bec5','#81c784'/.test(txt), '旧 8 色 Material 乱序色阶已退场');
+ok(/#C5AC7E'; ctx\.font = 'bold '/.test(txt), '旗用青铜金亮档（玩家标记）');
+ok(/#262E27'; ctx\.fillRect\(x \+ 2, y \+ 2, s - 4, s - 4\)/.test(txt) && /#B08D4F'; ctx\.lineWidth = 2; ctx\.strokeRect/.test(txt), '洞察=深底框 + 青铜金描边（靠结构区分，不撞色相）');
+ok(/c\.fillStyle = '#1C241E'; c\.fillRect\(0, 0, 500, 400\)/.test(txt) && /c\.strokeStyle = '#EDE7D8'; c\.lineWidth = 4/.test(txt), '分享卡：底玄黑 / 边与标题宣纸（替掉出板亮黄）');
+ok(/c\.fillStyle = '#EDE7D8'; c\.font = 'bold 44px sans-serif'/.test(txt), '分享卡主金额宣纸 100%（12.89:1）');
+ok(/#1E2620'; rr\(x, y, w, h, 10\)/.test(txt) && /#343526'; ctx\.lineWidth = 2; rr\(x, y, w, h, 10\)/.test(txt), '好友榜：面板 #1E2620 / 边 #343526');
+ok(!/rgba\(10,12,24/.test(txt), '深蓝黑遮罩已全部退场（改 PAL.ink 86% / 55%）');
+(function () {
+    // 口径（UI §52.7）：扫「可见路径」的板外色。三条排除都要说清，否则数字是假的：
+    //   a) 行尾注释里的旧值（如「原 #1a1c2c」）不算——先剥注释；
+    //   b) UI 本轮给的衍生值（#8F8F84 / #D4D0C2）属四色板派生，算板内；
+    //   c) drawItemIcon 的 20 件程序化造型是「切图加载失败才可见」的兜底，单列不并入阈值。
+    const strip = l => l.replace(/\/\/.*$/, '');
+    const OK = new Set(['#1C241E','#B08D4F','#EDE7D8','#9E4B3E','#C5AC7E','#AE6A5D','#E8E0CD','#262E27','#343526',
+        '#594F32','#877041','#1E2620','#C09D90','#B99A63','#C1A776','#CAB48A','#D3C09D','#DCCDB1','#E4DAC4',
+        '#8F8F84','#D4D0C2',
+        '#4FC3F7','#81C784','#CFD8DC','#FFD54F','#FF8A65','#E57373','#BA68C8','#C58AF9','#FFA726','#FF5252','#FFFFFF','#000000']);
+    const fnSplit = t2 => {
+        const idx = [...t2.matchAll(/^function (\w+)/gm)].map(m => [m.index, m[1]]);
+        idx.push([t2.length, '__END__']);
+        return idx.slice(0, -1).map(([st, nm], i) => [nm, t2.slice(st, idx[i + 1][0])]);
+    };
+    let visible = [], iconFn = [];
+    for (const [nm, seg] of fnSplit(txt)) {
+        for (const l of seg.split('\n')) {
+            for (const m of (strip(l).match(/#[0-9a-fA-F]{6}/g) || [])) {
+                const u = m.toUpperCase();
+                if (OK.has(u)) continue;
+                (nm === 'drawItemIcon' ? iconFn : visible).push(u);
+            }
+        }
+    }
+    const vu = [...new Set(visible)];
+    console.log('    可见路径板外色 ' + visible.length + ' 次 / ' + vu.length + ' 种：' + vu.join(' '));
+    console.log('    （另：drawItemIcon 程序化兜底 ' + iconFn.length + ' 次，单列不计入阈值；20 件图标切图已就位）');
+    ok(visible.length < 20, '可见路径板外色 ' + visible.length + ' 次（UI §52.7 阈值 <20）');
 })();
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);

@@ -107,7 +107,7 @@ function opBarLayout() {
 // 切图均为透明底 @2x，逻辑坐标 = PNG 坐标 ÷ 2；未加载完成时一律走原程序化绘制兜底（fallback），任何环境可跑。
 const UI_SLICES = {
     panel_default: 'images/ui/ui_common_panel_default@v1.png',        // 96×96 逻辑，九宫格 8/8/8/8
-    panel_popup:   'images/ui/ui_common_panel_popup@v1.png',          // 128×128 逻辑，九宫格 12/12/12/12
+    panel_popup:   'images/ui/ui_common_panel_popup@v2.png',          // 128×128 逻辑，九宫格 12/12/12/12
     btn_p_normal:  'images/ui/ui_common_btn_primary_normal@v1.png',   // 112×64 逻辑，九宫格 16/12/16/16
     btn_p_press:   'images/ui/ui_common_btn_primary_press@v1.png',
     btn_p_disable: 'images/ui/ui_common_btn_primary_disable@v1.png',
@@ -135,15 +135,15 @@ const UI_SLICES = {
     // 结印 72×72 整图（图内四周 4 透明边，视觉 64），成功/失败两张同几何
     panel_card:    'images/ui/ui_panel_card@v1.png',                  // 296×314 逻辑，九宫格 22/22/22/22
     seal_teach:    'images/ui/ui_seal_teach@v1.png',                  // 72×72 逻辑，整图（成功态朱砂实印）
-    seal_fail:     'images/ui/ui_seal_fail@v1.png',                   // 72×72 逻辑，整图（失败态淡印：印淡了但纹还在）
+    seal_fail:     'images/ui/ui_seal_fail@v2.png',                   // 72×72 逻辑，整图（失败态淡印：印淡了但纹还在）
     loot_row:      'images/ui/ui_result_loot_row@v1.png',             // 384×48 逻辑，九宫格 4/4/4/4
     loot_row_hl:   'images/ui/ui_result_loot_row_highlight@v1.png',
-    badge_q0:      'images/ui/ui_battle_loot_badge_q0@v1.png',        // 22×22 逻辑，整图使用
-    badge_q1:      'images/ui/ui_battle_loot_badge_q1@v1.png',
-    badge_q2:      'images/ui/ui_battle_loot_badge_q2@v1.png',
-    badge_q3:      'images/ui/ui_battle_loot_badge_q3@v1.png',
-    badge_q4:      'images/ui/ui_battle_loot_badge_q4@v1.png',
-    badge_q5:      'images/ui/ui_battle_loot_badge_q5@v1.png',
+    badge_q0:      'images/ui/ui_battle_loot_badge_q0@v2.png',        // 22×22 逻辑，整图使用
+    badge_q1:      'images/ui/ui_battle_loot_badge_q1@v2.png',
+    badge_q2:      'images/ui/ui_battle_loot_badge_q2@v2.png',
+    badge_q3:      'images/ui/ui_battle_loot_badge_q3@v2.png',
+    badge_q4:      'images/ui/ui_battle_loot_badge_q4@v2.png',
+    badge_q5:      'images/ui/ui_battle_loot_badge_q5@v2.png',
     // B3 正式稿第一批（v5.4.0）：20 件装备图标 128×128 @2x（64 逻辑画布），材质上色、品质中立（品质由徽章环/飘字承载）
     icon_sandal:      'images/ui/icon_equip_sandal@v1.png',
     icon_bracer:      'images/ui/icon_equip_bracer@v1.png',
@@ -167,14 +167,14 @@ const UI_SLICES = {
     icon_crown:       'images/ui/icon_equip_crown@v1.png',
     // B3 第二批（v5.5.0）：图鉴卡片底（空底，装备图形由 ICON_BY_ID 叠加；六色独立资源不运行时染色）
     codex_card_q0: 'images/ui/ui_codex_card_q0@v1.png',              // 64×64 逻辑，九宫格 8/8/8/8
-    codex_card_q1: 'images/ui/ui_codex_card_q1@v1.png',
-    codex_card_q2: 'images/ui/ui_codex_card_q2@v1.png',
-    codex_card_q3: 'images/ui/ui_codex_card_q3@v1.png',
-    codex_card_q4: 'images/ui/ui_codex_card_q4@v1.png',
-    codex_card_q5: 'images/ui/ui_codex_card_q5@v1.png',
+    codex_card_q1: 'images/ui/ui_codex_card_q1@v2.png',
+    codex_card_q2: 'images/ui/ui_codex_card_q2@v2.png',
+    codex_card_q3: 'images/ui/ui_codex_card_q3@v2.png',
+    codex_card_q4: 'images/ui/ui_codex_card_q4@v2.png',
+    codex_card_q5: 'images/ui/ui_codex_card_q5@v2.png',
     // B4（v5.5.0）：骷髅击杀形象双帧（红光晕预烘焙，程序只做亮/暗交替；合规红线：卡通微萌非写实）
-    skeleton_f1:   'images/ui/ui_battle_skeleton_f1@v1.png',         // 脉冲峰帧（亮）
-    skeleton_f2:   'images/ui/ui_battle_skeleton_f2@v1.png'          // 脉冲谷帧（暗）
+    skeleton_f1:   'images/ui/ui_battle_skeleton_f1@v2.png',         // 脉冲峰帧（亮）
+    skeleton_f2:   'images/ui/ui_battle_skeleton_f2@v2.png'          // 脉冲谷帧（暗）
 };
 // 装备 id → 切图键映射（与代码 ITEMS id 一一对应，勿调换）
 const ICON_BY_ID = {
@@ -277,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.9.3',    developer: '郭晓宇',
+    version: '5.10.0',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -1096,18 +1096,18 @@ function drawRank() {
     ctx.fillStyle = PAL.ink;   // v5.9.3 兜底对齐（原 #1a1c2c）
     ctx.fillRect(0, 0, screenWidth, screenHeight);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffc107'; ctx.font = 'bold 24px sans-serif';
+    ctx.fillStyle = '#EDE7D8'; ctx.font = 'bold 24px sans-serif';   // v5.10.0 标题宣纸
     ctx.fillText('好友榜 · 单局最佳带出', screenWidth / 2, 52);
-    ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
+    ctx.fillStyle = '#8F8F84'; ctx.font = '13px sans-serif';
     ctx.fillText('分组：' + (rankLevelKey.charAt(0) === 'd' ? '每日同盘 ' + rankLevelKey.slice(1) : rankLevelKey) + '（同关同难度才可比）', screenWidth / 2, 86);
     const x = 30, y = 116, w = screenWidth - 60, h = screenHeight - 300;
-    ctx.fillStyle = '#0f1526'; rr(x, y, w, h, 10); ctx.fill();
-    ctx.strokeStyle = '#2d2f44'; ctx.lineWidth = 2; rr(x, y, w, h, 10); ctx.stroke();
+    ctx.fillStyle = '#1E2620'; rr(x, y, w, h, 10); ctx.fill();   // v5.10.0 面板同族 panel_card
+    ctx.strokeStyle = '#343526'; ctx.lineWidth = 2; rr(x, y, w, h, 10); ctx.stroke();
     if (odContext && odContext.canvas) {
         try { ctx.drawImage(odContext.canvas, x + 2, y + 2, w - 4, h - 4); }
-        catch (e) { ctx.fillStyle = '#6b7099'; ctx.font = '13px sans-serif'; ctx.fillText('好友榜加载中…', screenWidth / 2, y + h / 2); }
+        catch (e) { ctx.fillStyle = '#8F8F84'; ctx.font = '13px sans-serif'; ctx.fillText('好友榜加载中…', screenWidth / 2, y + h / 2); }
     } else {
-        ctx.fillStyle = '#6b7099'; ctx.font = '13px sans-serif';
+        ctx.fillStyle = '#8F8F84'; ctx.font = '13px sans-serif';
         ctx.fillText('浏览器预览：好友榜仅在微信小游戏内显示', screenWidth / 2, y + h / 2);
     }
     rankButtons().forEach(b => drawButton(b, b.key === 'back'));
@@ -1359,7 +1359,7 @@ function drawItemIcon(id, cx, cy, u, col) {
     const R = (x, y, w, h, fill, stroke) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x, y, w, h); } };
     const P = (pts, fill, stroke) => { ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); } };
     // 深色圆底：小尺寸下也让造型从棋盘里浮出来
-    C(cx, cy, u * 1.12, 'rgba(10,12,24,0.55)');
+    C(cx, cy, u * 1.12, 'rgba(28,36,30,0.55)');   // v5.10.0 图标圆底兜底 = PAL.ink 55%
     switch (id) {
         case 'shoe': // 破旧草鞋：草编鞋底 + 交叉草绳 + 破口
             ctx.beginPath(); ctx.moveTo(cx-u*0.75,cy+u*0.18); ctx.quadraticCurveTo(cx,cy-u*0.45,cx+u*0.78,cy+u*0.12);
@@ -1459,7 +1459,7 @@ function drawItemFx(x, y, s, scale, f) {
     const bx = x + s / 2 - 2 - R, by = y + s / 2 - 2 - R;
     // 底环：切图优先（环内空底），fallback 程序化圆环
     if (!drawSlice('badge_q' + f.q, bx - R, by - R, R * 2, R * 2)) {
-        ctx.fillStyle = 'rgba(10,12,24,0.86)';
+        ctx.fillStyle = 'rgba(28,36,30,0.86)';   // v5.10.0 徽章底环兜底 = PAL.ink 86%
         ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.fill();
         ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, s * 0.03);
         ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.stroke();
@@ -1640,14 +1640,15 @@ function drawGame() {
         const s = d.cell;
         ctx.save();
         if (cell.open) {
-            ctx.fillStyle = '#16213e'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+            ctx.fillStyle = '#1C241E'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);   // v5.10.0 已开格 = 玄黑（UI §52.1）
             if (cell.killed) {   // 已击杀的骷髅怪：灰骷髅（击杀痕迹，一眼看出哪些已收割）
                 ctx.globalAlpha = 0.4;
                 drawSkull(x + s / 2, y + s / 2, s * 0.7);
                 ctx.globalAlpha = 1;
             } else if (cell.adj > 0) {
                 // 数字=周围骷髅数：越密集越暖色（冷→暖的色阶即"往数字大的方向找"）
-                ctx.fillStyle = ['#b0bec5','#81c784','#4fc3f7','#cfd8dc','#ffd54f','#ff8a65','#e57373','#ba68c8'][cell.adj - 1];
+                // v5.10.0 数字 1–8：青铜金→宣纸明度 8 档（UI §52.1②，序数单调、相邻 ΔL≥0.054、最低 5.13:1）
+                ctx.fillStyle = ['#B08D4F','#B99A63','#C1A776','#CAB48A','#D3C09D','#DCCDB1','#E4DAC4','#EDE7D8'][cell.adj - 1];
                 ctx.font = 'bold ' + Math.floor(s * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 ctx.fillText(String(cell.adj), x + s / 2, y + s / 2);
             } else if (cell.adj === 0) {
@@ -1656,17 +1657,17 @@ function drawGame() {
                 ctx.fillText('·', x + s / 2, y + s / 2);
             }
         } else {
-            ctx.fillStyle = '#4a4e69'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
-            ctx.fillStyle = '#6b7099'; ctx.fillRect(x + 2, y + 2, s - 4, 3);
-            if (cell.flag) { ctx.fillStyle = '#ff7043'; ctx.font = 'bold ' + Math.floor(s * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('旗', x + s / 2, y + s / 2); }
+            ctx.fillStyle = '#594F32'; ctx.fillRect(x + 1, y + 1, s - 2, s - 2);   // v5.10.0 未开格（可点目标，比已开亮）
+            ctx.fillStyle = '#877041'; ctx.fillRect(x + 2, y + 2, s - 4, 3);       // v5.10.0 顶部高光条
+            if (cell.flag) { ctx.fillStyle = '#C5AC7E'; ctx.font = 'bold '   /* v5.10.0 旗=玩家标记，青铜金亮档 */ + Math.floor(s * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('旗', x + s / 2, y + s / 2); }
             else if (hintMarks.some(m => m.r === r && m.c === c) && cell.mine) {
                 // v5.1.0 洞察符标记：金色描边底 + 骷髅持续显形（直到击杀/局末），与临时现形区分
-                ctx.fillStyle = '#5a4a1a'; ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
-                ctx.strokeStyle = '#ffc107'; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+                ctx.fillStyle = '#262E27'; ctx.fillRect(x + 2, y + 2, s - 4, s - 4);   // v5.10.0 洞察=深底框（靠结构区分，不撞色相）
+                ctx.strokeStyle = '#B08D4F'; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
                 drawSkull(x + s / 2, y + s / 2, s * 0.7);
             }
         }
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+        ctx.strokeStyle = '#343526'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);   // v5.10.0 网格
         ctx.restore();
     }
     // 格子临时形象（骷髅/战利品图标）：叠在棋盘之上
@@ -2198,28 +2199,28 @@ function makeShareCard(val, lv, done, cardTitle) {
         const off = wx.createCanvas();
         off.width = 500; off.height = 400;
         const c = off.getContext('2d');
-        c.fillStyle = '#1a1c2c'; c.fillRect(0, 0, 500, 400);
-        c.fillStyle = '#16213e'; c.fillRect(16, 16, 468, 368);
-        c.strokeStyle = '#ffc107'; c.lineWidth = 4; c.strokeRect(16, 16, 468, 368);
+        c.fillStyle = '#1C241E'; c.fillRect(0, 0, 500, 400);   // v5.10.0 底=玄黑
+        c.fillStyle = '#262E27'; c.fillRect(16, 16, 468, 368);   // 内框比底亮一档
+        c.strokeStyle = '#EDE7D8'; c.lineWidth = 4; c.strokeRect(16, 16, 468, 368);   // 边框与标题=宣纸（板内最高对比 12.89:1，替掉出板亮黄）
         c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillStyle = '#ffc107'; c.font = 'bold 30px sans-serif';
+        c.fillStyle = '#EDE7D8'; c.font = 'bold 30px sans-serif';
         c.fillText(cardTitle || (outcome && outcome.cashout ? '成功撤离！' : (gameOverWin ? '骷髅怪已清剿！' : '撤离战利品')), 250, 62);
-        c.fillStyle = '#b8c0cc'; c.font = '16px sans-serif';
+        c.fillStyle = '#D4D0C2'; c.font = '16px sans-serif';   // 次文字 88%
         c.fillText(curMode === 'daily' ? ('每日猎场 · ' + dayKey()) : (curMode === 'level' ? ('第 ' + curLevel + ' 关 · ' + CD().name) : ('自由模式 · ' + CD().name)), 250, 98);
-        c.fillStyle = '#ffffff'; c.font = 'bold 44px sans-serif';
+        c.fillStyle = '#EDE7D8'; c.font = 'bold 44px sans-serif';   // 主金额=宣纸 100%
         c.fillText(fmtMoney(val), 250, 158);
-        c.fillStyle = '#b8c0cc'; c.font = '15px sans-serif';
+        c.fillStyle = '#D4D0C2'; c.font = '15px sans-serif';
         c.fillText('本次带出战利品', 250, 198);
         const top = runItems.slice().sort((a, b) => b.value - a.value).slice(0, 3);
         let y = 244;
         for (const it of top) {
             c.textAlign = 'left'; c.fillStyle = QUALITY[it.q].color; c.font = 'bold 18px sans-serif';
             c.fillText(it.name, 70, y);
-            c.textAlign = 'right'; c.fillStyle = '#cfd8dc'; c.font = '18px sans-serif';
+            c.textAlign = 'right'; c.fillStyle = '#D4D0C2'; c.font = '18px sans-serif';
             c.fillText(fmtMoney(it.value), 430, y);
             y += 38;
         }
-        c.textAlign = 'center'; c.fillStyle = '#6b7099'; c.font = '14px sans-serif';
+        c.textAlign = 'center'; c.fillStyle = '#D4D0C2'; c.font = '14px sans-serif';
         c.fillText('来新手村比比谁带得多', 250, 366);
         const exportCard = () => {
             if (off.toTempFilePath) {
@@ -2601,7 +2602,7 @@ function drawToast() {
 }
 // 行动力耗尽面板（叠在棋盘上）：补给或结算，按钮布局与点击同一来源
 function drawRefillPanel() {
-    ctx.fillStyle = 'rgba(10,12,24,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.fillStyle = 'rgba(28,36,30,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);   // v5.10.0 遮罩=PAL.ink 86%
     // B1 弹窗面板底板（补给弹层复用 panel_popup——参数表 4-4）
     drawSlice9('panel_popup', screenWidth / 2 - 170, screenHeight / 2 - 146, 340, 350, 12, 12, 12, 12);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
