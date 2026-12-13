@@ -129,6 +129,11 @@ const UI_SLICES = {
     icon_coin:     'images/ui/icon_coin@v1.png',                      // 18×18 逻辑，整图
     icon_gem:      'images/ui/icon_gem@v1.png',                       // 12×12 逻辑，整图
     icon_insight:  'images/ui/icon_insight@v1.png',                   // 20×20 逻辑，整图
+    // v5.8.6 B 侧（结算面板）：面板 296×314 九宫格 22/22/22/22，396 拉到 316–630 不变形；
+    // 结印 72×72 整图（图内四周 4 透明边，视觉 64），成功/失败两张同几何
+    panel_card:    'images/ui/ui_panel_card@v1.png',                  // 296×314 逻辑，九宫格 22/22/22/22
+    seal_teach:    'images/ui/ui_seal_teach@v1.png',                  // 72×72 逻辑，整图（成功态朱砂实印）
+    seal_fail:     'images/ui/ui_seal_fail@v1.png',                   // 72×72 逻辑，整图（失败态淡印：印淡了但纹还在）
     money_board:   'images/ui/ui_result_money_board@v1.png',          // 200×56 逻辑，九宫格 12/12/12/12
     loot_row:      'images/ui/ui_result_loot_row@v1.png',             // 384×48 逻辑，九宫格 4/4/4/4
     loot_row_hl:   'images/ui/ui_result_loot_row_highlight@v1.png',
@@ -270,7 +275,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.5',    developer: '郭晓宇',
+    version: '5.8.6',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -1174,14 +1179,19 @@ function dailyChest() {
     }, 'daily_chest');
 }
 function resultTap(x, y) {
-    for (const b of resultButtons()) {
+    const L = resultLayout();
+    // 右上角 ×（v5.8.6 A 方案：返回主界面移出按钮组，热区 44×44 在面板右上）
+    if (L.close && x >= L.close.x && x <= L.close.x + L.close.w && y >= L.close.y && y <= L.close.y + L.close.h) {
+        scene = 'menu'; return;
+    }
+    for (const b of L.btns) {
         if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-            if (b.key === 'next') {   // v5.7.7 教学关 → 第 2 关；兜底解锁进度，避免 endGame 的 curLevel===player.level 判定失效
-                if (player.level < 2) { player.level = 2; player.maxLevel = Math.max(player.maxLevel, 2); savePlayer(); }
-                startLevel(2);
+            if (b.key === 'next') {   // v5.8.6：教学关 → 第 2 关（兜底解锁）；关卡通关 → player.level（endGame 已 ++）
+                const tgt = isTutorialResult() ? 2 : Math.max(1, player.level);
+                if (player.level < tgt) { player.level = tgt; player.maxLevel = Math.max(player.maxLevel, tgt); savePlayer(); }
+                startLevel(tgt);
             }
             else if (b.key === 'again') { if (curMode === 'level') startLevel(curLevel); else if (curMode === 'daily') startDaily(); else startGame(curDiff); }
-            else if (b.key === 'menu') scene = 'menu';
             else if (b.key === 'share') shareLoot();
             else if (b.key === 'double' && !doubleGoldUsed) {   // v5.6.1 BUG-006：点击判定校验已翻倍，防同帧连点双发
                 showRewardedAd(() => {
@@ -1696,134 +1706,317 @@ function drawLootHud(d) {
     ctx.fillStyle = alpha(PAL.bronze, 0.26);
     ctx.fillRect(HUD_L, HUD_ROWS.rule + HUD_DY, screenWidth - HUD_L * 2, 1);
 }
-// 结算按钮共享布局（绘制与点击同一来源，杜绝坐标漂移）
-// v5.7.7 教学关结算判定：curMode/curLevel 在 cashout 路径不变，故同时覆盖通关与撤离结算
+// ==================== 结算面板（B 侧 · UI 定稿 elements_B@v1 / adapt_B@v1）====================
+// v5.8.6：整页按 UI 定稿重写。版式唯一真源 = resultLayout()，绘制与 resultTap 同调一次（同 A 侧 E1 做法）。
+// 与设计稿来源不同的三处已登记 UI 文档 §41.2：① 金额板语义按游戏真实 outcome 映射（她的样本是示意数字）
+// ② 右上角 × 的热区/视觉为占位（定稿缺该件，见 §41.3）③ 分享按钮位置待她补齐第 4 颗后定。
 function isTutorialResult() { return curMode === 'level' && curLevel === 1; }
-function resultButtons() {
-    // [LAYOUT-PLACEHOLDER] 按钮栈起点 +132、尺寸 46/42、间距 12/10、教学 +17 —— 均为占位，待 UI §31 定稿。
-    const bw = 200, cx = screenWidth / 2, h2 = screenHeight / 2;
-    const mk = (key, label, y, h, primary) => ({ key, label, y, primary: !!primary, x: cx - bw / 2, w: bw, h });
-    // v5.7.7 教学关简化结算（§32.4 拍板 4）：不「再玩一局」，只出「下一关」；不出清单/金额/广告/分享
-    // v5.8.2 U14：面板收紧到 H/2−180 ~ H/2+96，按钮中心 +40 → 顶 +17、底 +63、距面板底 33
-    if (isTutorialResult()) return [mk('next', '下一关 · 村口猎场', h2 + 17, 46, true)];
-
-    // 待排按钮（顺序即优先级）
-    const list = [{ key: 'again', label: '再玩一局', primary: true }, { key: 'menu', label: '返回村庄' }];
-    if (runValue > 0 && player.shareCount < 3) {
+function resultMode() {
+    if (outcome && outcome.cashout) return 'evac';
+    if (gameOverWin) return 'clear';
+    return 'lose';
+}
+// 主行动：只有「关卡模式 · 真通关（非撤离）」才有下一关（撤离不解锁，player.level 未变）
+function resultNextLevel() {
+    if (isTutorialResult()) return 2;
+    // 撤离不解锁关卡（endGame 只在 win 分支把 player.level++），给「下一关」会让玩家点进同一关
+    if (curMode !== 'level' || !gameOverWin || (outcome && outcome.cashout)) return 0;
+    return Math.max(1, Number(player.level) || 1);
+}
+function resultButtonDefs(compact) {
+    if (isTutorialResult()) return [{ key: 'next', label: '下一关 · ' + levelCfg(2).name, kind: 'primary' }];
+    const list = [];
+    const nxt = resultNextLevel();
+    if (nxt > 0) list.push({ key: 'next', label: '下一关 · ' + levelCfg(nxt).name, kind: 'primary' });
+    else list.push({ key: 'again', label: '再来一次', kind: 'primary' });
+    // 翻倍：仅胜利局、未用过（v5.7.3 数值§21.1：撤离局不出，防撤离收益 2.0W > 冒险）
+    if (gameOverWin && !(outcome && outcome.cashout) && !doubleGoldUsed) list.push({ key: 'double', label: '看广告 · 战利品翻倍', kind: 'ad' });
+    // 分享：位置待设计师定（§41.3），暂按原条件置于倒数第二
+    // 紧凑档不出分享：它是 52px，会把 320 极限组合的清单压到 0 行（清单是「掉了什么」的唯一载体）。
+    // 若要求 320 也出分享，代价是清单 0 行 + 「…还有 N 件」兜底 —— 待制作人/设计师裁定（UI §41.3）。
+    if (!compact && runValue > 0 && player.shareCount < 3) {
         const challenge = (curMode === 'daily' || (curMode === 'level' && curLevel === 2));
-        list.push({ key: 'share', label: challenge ? '发起同盘挑战' : '炫耀战利品' });
+        list.push({ key: 'share', label: challenge ? '发起同盘挑战' : '炫耀战利品', kind: 'ghost' });
     }
-    // v5.7.3 数值§21.1：撤离局不出翻倍（D-Q3 仅胜利局；防撤离2.0W>冒险）
-    if (gameOverWin && !(outcome && outcome.cashout) && !doubleGoldUsed) list.push({ key: 'double', label: '看广告 · 战利品翻倍' });
+    // 主行动已是「下一关」时补一颗重玩；主行动本身就是重玩则不重复
+    if (nxt > 0) list.push({ key: 'again', label: '再来一次', kind: 'ghost' });
+    return list;
+}
+const R_ROW_H = 26, R_LIST_MAX = 4, R_OVER_H = 20;
+// 面板布局：高度由内容算（红线 6），行数按可用高自动降级（不缩字号、不缩按钮）
+function resultLayout() {
+    const SAFE = Math.max(0, HUD_DY);
+    const compact = (screenHeight - 66) < 600;          // 320×568 / 360×640；375×812 及以上为标准档
+    const PW = Math.min(320, screenWidth - 32), PX = (screenWidth - PW) / 2;
+    const IN = 24, CW = PW - IN * 2;
+    const Hmax = screenHeight - SAFE - 34 - 32;
+    const PADT = compact ? 12 : 18, G_SEAL = compact ? 8 : 12, SEAL = 72;
+    const G_SUB = compact ? 4 : 6, SUBH = 18, TITLEH = 32;
+    const G_REC = compact ? 4 : 6, RECH = compact ? 16 : 18;
+    const G_MON = compact ? 10 : 14, MONH = compact ? 50 : 62;
+    const G_HINT = compact ? 4 : 6, HINTH = 18;
+    const G_LIST = compact ? 10 : 12;
+    const G_BTN = compact ? 10 : 16, BTNH = compact ? 44 : 48, GAPB = compact ? 8 : 10;
 
-    // v5.8.2 U16：按钮栈起点 +118 → +132（给「★ 单局最佳」+112 让位）。
-    // 三级装配：标准 46/12 → 压缩 42/10 → 上移（上限 24，不越过金额板底 +96），
-    // 避免 4 按钮 + 667 逻辑高的机型把最后一颗按钮顶出屏幕（旧版该组合本就越界）。
-    const TOP = h2 + 132, LIMIT = screenHeight - 12;
-    let hh = 46, gap = 12;
-    const build = () => list.map((b, i) => mk(b.key, b.label, TOP + i * (hh + gap), hh, b.primary));
-    const bottomOf = a => a[a.length - 1].y + a[a.length - 1].h + 16;
-    // 第 3 级：整体上移，上限 = 金额板底 +96 再留 4（不越过内容区）
-    const raise = (a) => {
-        const over = bottomOf(a) - LIMIT;
-        if (over <= 0) return a;
-        const up = Math.min(over, Math.max(0, TOP - (h2 + 100)));
-        return a.map(b => ({ key: b.key, label: b.label, primary: b.primary, x: b.x, w: b.w, h: b.h, y: b.y - up }));
-    };
-    let out = build();
-    // 第 2 级：压缩（46/12 → 42/10）
-    if (bottomOf(out) > LIMIT) { hh = 42; gap = 10; out = build(); }
-    out = raise(out);
-    // 第 4 级：568 逻辑高的老机型（iPhone SE1 等）4 颗仍出屏 → 砍「分享」（非核心），
-    // 保留 再玩一局 / 返回村庄 / 看广告翻倍 —— 后者是唯一出口与变现位，不能砍。
-    // 667 机型（iPhone 6/7/8）靠第 3 级上移即可保住 4 颗，不会走到这里。
-    if (bottomOf(out) > LIMIT && list.length > 3) {
-        const si = list.findIndex(b => b.key === 'share');
-        if (si >= 0) { list.splice(si, 1); out = raise(build()); }
-    }
-    return out;
+    const tut = isTutorialResult();
+    const btns = resultButtonDefs(compact), NBTN = btns.length;
+    const rec = !tut && !!(outcome && outcome.newBest);
+    const hintOn = !tut && resultMode() === 'lose';
+    const moneyOn = !tut, listOn = !tut;
+    const totalItems = listOn ? runItems.length : 0;
+
+    const heightOf = (rows, over) => PADT + SEAL + G_SEAL + TITLEH + G_SUB + SUBH
+        + (rec ? G_REC + RECH : 0)
+        + (moneyOn ? G_MON + MONH : 0)
+        + (hintOn ? G_HINT + HINTH : 0)
+        + (listOn ? G_LIST : 0)
+        + rows * R_ROW_H + (over ? R_OVER_H : 0)
+        + G_BTN + NBTN * BTNH + (NBTN - 1) * GAPB + PADT;
+
+    let rows = Math.min(R_LIST_MAX, totalItems);
+    while (rows > 0 && heightOf(rows, rows < totalItems) > Hmax) rows--;
+    const over = rows < totalItems;
+    const PH = heightOf(rows, over);
+    // PY 必须带 SAFE：用 (H−PH)/2 会在刘海机上把面板顶推进安全区（adapt_B §7-2）
+    const PY = 16 + SAFE + Math.max(0, Math.min((Hmax - PH) / 2, Hmax - PH));
+
+    // 纵向游标：与母版逐段同序（不许在任何一处手抄死坐标）
+    let y = PY + PADT;
+    const sealY = y;          y += SEAL + G_SEAL;
+    const titleB = y + 24;    y += TITLEH + G_SUB;      // 基线 = 块顶 + 24
+    const subB = y + 13;      y += SUBH;
+    let recB = 0;
+    if (rec) { y += G_REC; recB = y + 11; y += RECH; }
+    let monY = 0;
+    if (moneyOn) { y += G_MON; monY = y; y += MONH; }
+    let hintB = 0;
+    if (hintOn) { y += G_HINT; hintB = y + 13; y += HINTH; }
+    if (listOn) y += G_LIST;
+    const listY = y;          y += rows * R_ROW_H + (over ? R_OVER_H : 0);
+    y += G_BTN;
+    const btnY = y;
+
+    const BW = Math.min(240, PW - 56), BX = (screenWidth - BW) / 2;
+    const rects = btns.map((b, i) => ({ key: b.key, label: b.label, kind: b.kind,
+        x: BX, y: btnY + i * (BTNH + GAPB), w: BW, h: BTNH }));
+    // 右上角 ×：中心距面板右/上边 22（与九宫格 22 边框对齐），热区 44×44（红线 2 下限）
+    const close = tut ? null : { x: PX + PW - 44, y: PY, w: 44, h: 44, cx: PX + PW - 22, cy: PY + 22 };
+    return { compact, PW, PX, IN, CW, Hmax, PH, PY, rows, over, totalItems, rec, hintOn, moneyOn, listOn,
+             sealY, titleB, subB, recB, monY, MONH, hintB, listY, btnY, BTNH, BW, BX, btns: rects,
+             close, mode: resultMode(), NBTN, tut };
 }
-function drawItemRow(it, x, y) {
-    // B1 第二批行底板：保住=highlight 绿描边、被抢=常态灰（近失可控表达——参数表 6-2），文字仍由 Canvas 渲染
-    drawSlice9(it.keep ? 'loot_row_hl' : 'loot_row', x - 10, y - 14, 240, 24, 4, 4, 4, 4);
-    const col = it.keep ? QUALITY[it.q].color : '#555a6e';
-    ctx.textAlign = 'left'; ctx.fillStyle = col; ctx.font = '13px sans-serif';
-    fitText(it.name, x, y, 150, 13, '');            // v5.7.7：换皮后长新名与金额不相撞
-    ctx.textAlign = 'right'; fitText(fmtMoney(it.value), x + 220, y, 70, 13, '');
-    if (!it.keep) {   // 被抢走：灰暗+删除线（视觉即规则：这行没了）
-        ctx.strokeStyle = '#e53935'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 230, y + 4); ctx.stroke();
+// 金额板三态语义：主金额一律「实际到手」，次行放丢失/加成的解释（与设计稿样本数字不同，见 §41.2）
+function resultMoneyLine() {
+    const mode = resultMode();
+    if (mode === 'evac') {
+        const net = outcome.total || Math.max(0, runValue - (outcome.fee || 0));
+        return { label: '保住', main: fmtMoney(net),
+                 sub: outcome.fee > 0 ? ('撤离手续费 ' + fmtMoney(outcome.fee)) : '战利品全额落袋',
+                 guar: '全额落袋', guarPct: 100 };
     }
+    if (mode === 'clear') {
+        return { label: '保住', main: fmtMoney(outcome.total),
+                 sub: outcome.chest ? (outcome.chest + ' · 带出 ' + fmtMoney(runValue))
+                                    : ('带出 ' + fmtMoney(runValue) + ' ×1.5'),
+                 guar: '', guarPct: -1 };
+    }
+    const kept = Math.round(outcome.kept || 0), lost = Math.round(outcome.lost || 0);
+    if (kept <= 0) return { label: '被抢', main: fmtMoney(lost), sub: '一件都没保住', guar: '撤离保底 ' + Math.round(outcome.rate * 100) + '%', guarPct: Math.round(outcome.rate * 100) };
+    return { label: '保住', main: fmtMoney(kept), sub: '被抢 ' + fmtMoney(lost), guar: '撤离保底 ' + Math.round(outcome.rate * 100) + '%', guarPct: Math.round(outcome.rate * 100) };
 }
-// v5.7.7 教学关简化结算（§32.4 拍板 4）：标题 + 一句引导 + 「下一关」按钮；不出清单/金额底板/广告翻倍/分享
-function drawTutorialResult() {
-    // [LAYOUT-PLACEHOLDER] 面板 −180~+96、标题 −136、引导 −96 均为占位，待 UI §31 定稿。
-    const rb = resultButtons();
-    const panelBottom = rb[rb.length - 1].y + rb[rb.length - 1].h + 16;   // v5.8.2：+96
-    // v5.8.2 U14：面板收紧（原 −200 ~ +180 高 380，中段空 208）；现 −180 ~ +96 高 276
-    drawSlice9('panel_popup', screenWidth / 2 - 190, screenHeight / 2 - 180, 380, panelBottom - (screenHeight / 2 - 180), 12, 12, 12, 12);
+// 按宽度截断（红线 7：不缩字号；设计稿 §7 也要求 measureText 截断而非数字数）
+function clipToWidth(text, maxW, size, weight) {
+    ctx.font = (weight ? weight + ' ' : '') + size + 'px sans-serif';
+    if (ctx.measureText(text).width <= maxW) return text;
+    let s = String(text);
+    while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+    return s + '…';
+}
+function drawResultSeal(L) {
+    const cx = screenWidth / 2, cy = L.sealY + 36;
+    const fail = L.mode === 'lose';   // 撤离与清剿都是「印落成了」，只有被抢是淡印
+    // 辉光：中心 26% → 55% 处 8% → 边缘 0（失败态整体 35%）
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 86);
+    g.addColorStop(0, alpha(PAL.cinnabar, fail ? 0.26 * 0.35 : 0.26));
+    g.addColorStop(0.55, alpha(PAL.cinnabar, fail ? 0.08 * 0.35 : 0.08));
+    g.addColorStop(1, alpha(PAL.cinnabar, 0));
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.91); ctx.beginPath(); ctx.arc(0, 0, 86, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    // 印体：整张 72 画在 sealY（图内四周 4 透明边，视觉 64）
+    drawSlice(fail ? 'seal_fail' : 'seal_teach', cx - 36, L.sealY, 72, 72);
+}
+function drawResultButton(b, compact) {
+    const prim = b.kind === 'primary', ad = b.kind === 'ad';
+    const pressed = pressedLabel === b.label;
+    ctx.save();
+    if (pressed) ctx.globalAlpha = 0.86;   // 按压：整体压暗，不挪位（挪位会让点击判定跟着漂）
+    if (prim) {
+        if (!drawSlice9('btn_plaque', b.x, b.y, b.w, b.h, 16, 14, 16, 14)) {
+            ctx.fillStyle = alpha(PAL.bronze, 0.20); rr(b.x, b.y, b.w, b.h, 6); ctx.fill();
+            ctx.strokeStyle = alpha(PAL.bronze, 0.85); ctx.lineWidth = 1.5; rr(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, 6); ctx.stroke();
+        }
+    } else {
+        if (!drawSlice9('btn_outline', b.x, b.y, b.w, b.h, 12, 12, 12, 12)) {
+            ctx.strokeStyle = alpha(PAL.bronze, ad ? 0.55 : 0.30); ctx.lineWidth = 1.5;
+            rr(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, 6); ctx.stroke();
+        }
+        // 广告档：同一张 outline 不加图，靠代码叠金 7% 填充区分（slices_B §1-3）
+        if (ad) { ctx.fillStyle = alpha(PAL.bronze, 0.07); rr(b.x + 1, b.y + 1, b.w - 2, b.h - 2, 6); ctx.fill(); }
+    }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffc107'; fitText('教学完成！', screenWidth / 2, screenHeight / 2 - 136, 340, 28, 'bold');
-    ctx.fillStyle = '#b8c0cc'; fitText('点中骷髅怪掉宝，踩空耗行动力', screenWidth / 2, screenHeight / 2 - 96, 340, 15, '');
-    resultButtons().forEach(b => drawButton(b, !!b.primary));
+    ctx.font = (prim ? 'bold ' : '') + (compact ? 14 : 15) + 'px sans-serif';
+    ctx.fillStyle = prim ? alpha(PAL.paper, 0.97) : (ad ? alpha(PAL.bronze, 0.95) : alpha(PAL.paper, 0.82));
+    ctx.fillText(clipToWidth(b.label, b.w - 24, compact ? 14 : 15, prim ? 'bold' : ''), b.x + b.w / 2, b.y + b.h / 2);
+    ctx.restore();
+}
+function drawResultClose(C) {
+    ctx.save();
+    ctx.strokeStyle = alpha(PAL.paper, pressedLabel === '关闭' ? 0.9 : 0.55);
+    ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    const r = 7;
+    ctx.beginPath();
+    ctx.moveTo(C.cx - r, C.cy - r); ctx.lineTo(C.cx + r, C.cy + r);
+    ctx.moveTo(C.cx + r, C.cy - r); ctx.lineTo(C.cx - r, C.cy + r);
+    ctx.stroke();
+    ctx.restore();
 }
 function drawResult() {
-    // [LAYOUT-PLACEHOLDER] 标题 −168 / 副标 −138 / 提示 −122 / 清单起点 −92 行距 30 / 金额板 +40~+96 / 最佳 +112 —— 均为占位，待 UI §31 定稿。
-    // v5.6.2 BUG-011：结算页独立不透明底，不再透出 game HUD/棋盘
-    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
-    if (isTutorialResult()) { drawTutorialResult(); return; }   // v5.7.7
-    // 踩雷的骷髅形象在底板之上补绘（失败瞬间的信息不能被吞掉）
+    const L = resultLayout();
+    // v5.6.2 BUG-011：结算页独立不透明底（与主界面同一张背景 + 72% 玄黑压暗），不再透出 game HUD/棋盘
+    drawMenuBg();
+    ctx.fillStyle = alpha(PAL.ink, 0.72); ctx.fillRect(0, 0, screenWidth, screenHeight);
+    // 踩雷的骷髅形象补绘在遮罩之上（失败瞬间的信息不能被吞掉）
     if (!gameOverWin) drawCellFx(Date.now(), { mineOnly: true, alpha: 0.8 });
-    // B1 面板底板（结算复用 panel_popup——参数表 4-4），底边随按钮栈长度动态伸展
-    const rb = resultButtons();
-    const panelBottom = rb.length ? rb[rb.length - 1].y + rb[rb.length - 1].h + 16 : screenHeight / 2 + 180;
-    drawSlice9('panel_popup', screenWidth / 2 - 190, screenHeight / 2 - 200, 380, panelBottom - (screenHeight / 2 - 200), 12, 12, 12, 12);
+
+    // ── 面板：九宫格（四角铜钉与内衬线都在 22 边框内，纵向拉伸只让渐变变缓）
+    if (!drawSlice9('panel_card', L.PX, L.PY, L.PW, L.PH, 22, 22, 22, 22)) {
+        ctx.fillStyle = alpha('#22291F', 0.985); rr(L.PX, L.PY, L.PW, L.PH, 4); ctx.fill();
+        ctx.strokeStyle = alpha(PAL.bronze, 0.70); ctx.lineWidth = 1.5;
+        rr(L.PX + 0.75, L.PY + 0.75, L.PW - 1.5, L.PH - 1.5, 4); ctx.stroke();
+    }
+    const cx = screenWidth / 2;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = outcome.cashout ? '#66bb6a' : (gameOverWin ? '#ffc107' : '#e53935');
-    fitText(outcome.cashout ? '成功撤离！' : (gameOverWin ? '骷髅怪已清剿！' : '行动力耗尽'), screenWidth / 2, screenHeight / 2 - 168, 340, 28, 'bold');
-    ctx.fillStyle = '#b8c0cc';
-    fitText('用时 ' + elapsed + 's · ' + (curMode === 'daily' ? '每日同盘 · ' : (curMode === 'level' ? '第' + curLevel + '关 ' : '')) + CD().name, screenWidth / 2, screenHeight / 2 - 138, 340, 13, '');
-    if (!gameOverWin) {
-        ctx.fillStyle = '#ffc107';
-        fitText('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', screenWidth / 2, screenHeight / 2 - 122, 340, 14, 'bold');   // v5.8.2 U16：−116→−122，避开首行底板顶（−106）
+
+    // ── 结印
+    drawResultSeal(L);
+
+    // ── 标题（24px/700 宣纸 98%）+ 92 金线 + 朱砂菱形
+    const title = L.tut ? '教学完成！' : (L.mode === 'evac' ? '撤离成功' : (L.mode === 'clear' ? '清剿完成' : '被骷髅怪抢了'));
+    ctx.font = 'bold 24px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.98);
+    ctx.fillText(clipToWidth(title, L.CW, 24, 'bold'), cx, L.titleB);
+    ctx.fillStyle = alpha(PAL.bronze, 0.42); ctx.fillRect(cx - 46, L.titleB + 9, 92, 1);
+    ctx.save(); ctx.translate(cx, L.titleB + 9.5); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = alpha(PAL.cinnabar, L.mode === 'lose' ? 0.5 : 0.85); ctx.fillRect(-2, -2, 4, 4); ctx.restore();
+
+    // ── 副标题（13px 宣纸 62%）
+    const sub = L.tut ? '点中骷髅怪掉宝，踩空耗行动力'
+        : (CD().name + ' · ' + elapsed + 's · ' + foundCount + '/' + totalSkulls + ' 只');
+    ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.62);
+    ctx.fillText(clipToWidth(sub, L.CW, 13, ''), cx, L.subB);
+
+    // ── 破纪录（13px 金 + 两侧 26×1 短线）
+    if (L.rec) {
+        const rt = '★ 单局最佳纪录！';
+        ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.bronze, 0.98);
+        const rw = ctx.measureText(rt).width;
+        ctx.fillText(rt, cx, L.recB);
+        ctx.fillStyle = alpha(PAL.bronze, 0.45);
+        ctx.fillRect(cx - rw / 2 - 34, L.recB - 4, 26, 1);
+        ctx.fillRect(cx + rw / 2 + 8, L.recB - 4, 26, 1);
     }
-    // 战利品分家清单（v5.8.2 U16：行距 24→30、最多 4 行 + 溢出计数；行底板高 24 间隙 6）
-    const LIST_N = 4, ROW_H = 30;
-    const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, LIST_N);
-    let ry = screenHeight / 2 - 92;
-    ctx.font = '13px sans-serif';
-    for (const it of show) { drawItemRow(it, screenWidth / 2 - 110, ry); ry += ROW_H; }
-    if (runItems.length > LIST_N) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; fitText('…还有 ' + (runItems.length - LIST_N) + ' 件', screenWidth / 2, ry, 260, 13, ''); ry += ROW_H; }
-    if (runValue === 0) { ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; fitText('空手而归，下局再战', screenWidth / 2, ry - 10, 260, 13, ''); }
-    // 带出大数字（金额底板 B1 第二批：九宫格 12/12/12/12，横向拉伸容纳三块金额）
-    // v5.8.2 U16：+34 → +40（底 +96），给上方清单独立空间
-    drawSlice9('money_board', screenWidth / 2 - 140, screenHeight / 2 + 40, 280, 56, 12, 12, 12, 12);
-    // 金额板块宽度约束：底板宽 280（W/2±140），三段中心 −92/0/+92、各限宽 88，长金额不再越界
-    const SEG_W = 88, AUX_W = 260;
-    if (outcome.cashout) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#cfd8dc'; fitText('战利品全额落袋', screenWidth / 2, screenHeight / 2 + 48, AUX_W, 15, '');
-        ctx.fillStyle = '#66bb6a'; fitText(fmtMoney(outcome.total), screenWidth / 2, screenHeight / 2 + 64, AUX_W, 26, 'bold');
-        if (outcome.fee > 0) { ctx.fillStyle = '#6b7099'; fitText('撤离手续费 ' + fmtMoney(outcome.fee), screenWidth / 2, screenHeight / 2 + 82, AUX_W, 12, ''); }
-    } else if (gameOverWin) {
-        const sub = runValue, tot = outcome.total;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#cfd8dc'; fitText('带出 ' + fmtMoney(sub), screenWidth / 2 - 92, screenHeight / 2 + 64, SEG_W, 18, 'bold');
-        ctx.fillStyle = '#81c784'; fitText('×1.5', screenWidth / 2, screenHeight / 2 + 64, 40, 15, 'bold');
-        ctx.fillStyle = '#ffc107'; fitText(fmtMoney(tot), screenWidth / 2 + 92, screenHeight / 2 + 64, SEG_W, 24, 'bold');
-        if (outcome.chest) { ctx.fillStyle = '#4fc3f7'; fitText(outcome.chest, screenWidth / 2, screenHeight / 2 + 82, AUX_W, 12, ''); }
-    } else if (runValue > 0) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#81c784'; fitText('保住 ' + fmtMoney(outcome.kept), screenWidth / 2 - 92, screenHeight / 2 + 64, SEG_W, 18, 'bold');
-        ctx.fillStyle = '#6b7099'; fitText('被抢 ' + fmtMoney(outcome.lost), screenWidth / 2 + 92, screenHeight / 2 + 64, SEG_W, 18, 'bold');
-        ctx.fillStyle = 'hsl(' + Math.round(outcome.rate * 120) + ',75%,55%)';
-        fitText('撤离保底 ' + Math.round(outcome.rate * 100) + '%', screenWidth / 2, screenHeight / 2 + 82, AUX_W, 13, '');
+
+    // ── 金额板（玄黑 72%→52% 竖向渐变 + 1px 青铜金 18% 描边，圆角 4）
+    if (L.moneyOn) {
+        const mx = L.PX + L.IN, mw = L.CW, mIn = 14;
+        const mg = ctx.createLinearGradient(0, L.monY, 0, L.monY + L.MONH);
+        mg.addColorStop(0, alpha(PAL.ink, 0.72)); mg.addColorStop(1, alpha(PAL.ink, 0.52));
+        ctx.fillStyle = mg; rr(mx, L.monY, mw, L.MONH, 4); ctx.fill();
+        ctx.strokeStyle = alpha(PAL.bronze, 0.18); ctx.lineWidth = 1;
+        rr(mx + 0.5, L.monY + 0.5, mw - 1, L.MONH - 1, 4); ctx.stroke();
+
+        const M = resultMoneyLine();
+        const mBase1 = L.monY + (L.compact ? 24 : 26), mBase2 = L.monY + (L.compact ? 44 : 48);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.60);
+        ctx.fillText(M.label, mx + mIn, mBase1);
+        // 主金额 22px：超宽先降到 18（关键数字下限 15），不截断数字
+        let ms = 22;
+        ctx.font = 'bold ' + ms + 'px sans-serif';
+        const mainMax = mw - mIn * 2 - 30;
+        while (ctx.measureText(M.main).width > mainMax && ms > 18) { ms -= 1; ctx.font = 'bold ' + ms + 'px sans-serif'; }
+        ctx.fillStyle = PAL.bronze;
+        ctx.fillText(M.main, mx + mIn + 30, mBase1 + 1);
+        // 次行：左次金额 13px 62% / 右保底 13px 档位提亮色
+        ctx.font = '13px sans-serif';
+        if (M.sub) {
+            const guarW = M.guar ? (ctx.measureText(M.guar).width + 14) : 0;   // 右侧文本实际占位，不写死 120
+            ctx.textAlign = 'left'; ctx.fillStyle = alpha(PAL.paper, 0.62);
+            ctx.fillText(clipToWidth(M.sub, mw - mIn * 2 - guarW, 13, ''), mx + mIn, mBase2);
+        }
+        if (M.guar) {
+            const gc = M.guarPct >= 0 ? valueColor(M.guarPct / 100) : PAL.paperHi;
+            ctx.textAlign = 'right'; ctx.fillStyle = gc; ctx.font = 'bold 13px sans-serif';
+            ctx.fillText(M.guar, mx + mw - mIn, mBase2);
+        }
     }
-    if (outcome && outcome.newBest) {
-        // v5.8.2 U16：+104 → +112（金额板底 +96 之下 9.7px 起，按钮栈 +132 之上 13.7px 止）
-        ctx.fillStyle = '#ff5252'; fitText('★ 单局最佳纪录！', screenWidth / 2, screenHeight / 2 + 112, AUX_W, 13, 'bold');
+
+    // ── 失败提示（仅 lose，独立一行，不与清单抢空间）
+    if (L.hintOn) {
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.cinnabar, 0.92);
+        ctx.fillText(clipToWidth('还差 ' + (totalSkulls - foundCount) + ' 只骷髅怪就清剿完成', L.CW, 13, ''), cx, L.hintB);
     }
-    resultButtons().forEach(b => drawButton(b, !!b.primary));
+
+    // ── 战利品清单（1–4 行，无底纹；三列定宽右锚，箭头有固定槽不随价格漂）
+    if (L.listOn) {
+        const C_NOW = 90, C_ARR = 12, C_OLD = 78, mIn = 14;
+        const IN_R = L.PX + L.IN + L.CW - mIn;
+        const showOld = (L.CW - 28 - C_NOW - C_ARR - C_OLD) >= 52;
+        const nameMax = L.CW - 28 - C_NOW - (showOld ? C_ARR + C_OLD : 0) - 4;
+        const show = runItems.slice().sort((a, b) => b.value - a.value).slice(0, L.rows);
+        for (let i = 0; i < show.length; i++) {
+            const it = show[i], cy = L.listY + i * R_ROW_H + R_ROW_H / 2;
+            // 品质点：6×6 菱形（不画色块，避免读成 checkbox）
+            ctx.save(); ctx.translate(L.PX + L.IN + 16, cy); ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = alpha(QUALITY[it.q].color, 0.92); ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+            // 名称（measureText 截断，不按字数）
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.88);
+            ctx.fillText(clipToWidth(it.name, nameMax, 13, ''), L.PX + L.IN + 28, cy);
+            // 现价（金 500）右锚内容右边界
+            ctx.textAlign = 'right'; ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = PAL.bronze;
+            ctx.fillText(fmtMoney(it.value), IN_R, cy);
+            if (showOld) {
+                // 箭头固定槽 12
+                ctx.textAlign = 'center'; ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.38);
+                ctx.fillText('→', IN_R - C_NOW - C_ARR / 2, cy);
+                // 原价 = 白板价（最终值 ÷ 品质倍率）：这是换皮前的价值，与设计稿样本「白¥5.00万 → 红¥1500.00万」
+                // 的 300 倍（q5 mult）完全吻合。降权靠 45% 明度 + 删除线，不靠缩字号（红线 7）。
+                const oldTxt = '白' + fmtMoney(Math.round(it.value / QUALITY[it.q].mult));
+                ctx.textAlign = 'right'; ctx.fillStyle = alpha(PAL.paper, 0.45);
+                ctx.font = '13px sans-serif';
+                const oldTxtC = clipToWidth(oldTxt, C_OLD, 13, '');
+                ctx.fillText(oldTxtC, IN_R - C_NOW - C_ARR, cy);
+                const ow = ctx.measureText(oldTxtC).width;
+                ctx.fillRect(IN_R - C_NOW - C_ARR - ow, cy, ow, 1);
+            }
+        }
+        if (L.over) {
+            ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+            ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.52);
+            ctx.fillText('…还有 ' + (L.totalItems - L.rows) + ' 件', IN_R, L.listY + L.rows * R_ROW_H + 12);
+        }
+        if (L.totalItems === 0) {
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.52);
+            ctx.fillText('空手而归，下局再战', cx, L.listY + 13);
+        }
+    }
+
+    // ── 按钮组（index0 = 主行动，实底匾；退出类永远最后）
+    for (const b of L.btns) drawResultButton(b, L.compact);
+    // ── 右上角 ×（返回主界面已移出按钮组：省 52，320 极限组合清单才有行数）
+    if (L.close) drawResultClose(L.close);
 }
 let shareBusy = false;
 // v5.6.2 BUG-008：离屏绘制 5:4 战利品成就图，避免微信默认截到 HUD/Toast
