@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const txt = fs.readFileSync(path.join(ROOT, 'game copy.js'), 'utf8');
+const SRC = process.env.GAME_SRC || 'game copy.js';   // 允许指向临时源码（出商店图用）
+const txt = fs.readFileSync(path.join(ROOT, SRC), 'utf8');
 const W = Number(process.argv[2] || 375), H = Number(process.argv[3] || 812);
 const MODE = process.argv[4] || 'lose';
 const OUT = process.argv[5] || 'out_result_v586.json';
@@ -116,12 +117,13 @@ const BG = path.join(IMGROOT, 'ui_menu_bg@v2.png');
 const menuBgImg = fs.existsSync(BG) ? { __ok: true, width: 1080, height: 1920, __src: BG } : null;
 
 // ---- 场景桩 ----
+const KEEP_ALL = (MODE === 'clear' || MODE === 'evac');
 const RUN_ITEMS = [
-    { name: '镇墓兽冠', q: 5, value: 15000000, keep: true },
-    { name: '青铜灯台', q: 1, value: 480000, keep: true },
-    { name: '碎玉护符', q: 0, value: 20000, keep: false },
-    { name: '玄铁指环', q: 5, value: 3600000, keep: true },
-    { name: '残破甲片', q: 2, value: 120000, keep: false }
+    { name: '镇墓兽冠', q: 5, value: 15000000, keep: KEEP_ALL || true },
+    { name: '青铜灯台', q: 1, value: 480000, keep: KEEP_ALL || true },
+    { name: '碎玉护符', q: 0, value: 20000, keep: KEEP_ALL ? true : false },
+    { name: '玄铁指环', q: 5, value: 3600000, keep: KEEP_ALL ? true : false },
+    { name: '残破甲片', q: 2, value: 120000, keep: KEEP_ALL ? true : false }
 ];
 function outcomeStub() {
     if (MODE === 'evac') return { cashout: true, total: 11000000, kept: 11000000, lost: 0, rate: 1, bonus: 0, fee: 1200000, chest: '', newBest: false };

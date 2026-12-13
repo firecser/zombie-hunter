@@ -10,7 +10,9 @@ TAG = sys.argv[2] if len(sys.argv) > 2 else 'img'
 
 data = json.load(open(os.path.join(ROOT, 'QA', NAME), encoding='utf-8'))
 W, H, ops = data['W'], data['H'], data['ops']
-S = 2
+import os as _os
+_sv = float(_os.environ.get('SHOT_SCALE', '2'))
+S = int(_sv) if abs(_sv - round(_sv)) < 1e-9 else _sv
 
 def hex2rgba(c, a=None):
     if isinstance(c, dict):
@@ -42,12 +44,12 @@ def get_img(p):
         _imgc[p] = Image.open(p).convert('RGBA')
     return _imgc[p]
 
-base = Image.new('RGBA', (W * S, H * S), hex2rgba('#1a1c2c'))
+base = Image.new('RGBA', (int(W * S), int(H * S)), hex2rgba('#1a1c2c'))
 dr = ImageDraw.Draw(base)
 
 def blend(pts, color, alpha, grad=None, bbox=None):
     """半透明图元：画到临时层再合成，避免 alpha 覆盖"""
-    layer = Image.new('RGBA', (W * S, H * S), (0, 0, 0, 0))
+    layer = Image.new('RGBA', base.size, (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
     if grad is not None:
         x0, y0, x1, y1 = [v * S for v in (grad['x0'], grad['y0'], grad['x1'], grad['y1'])]
@@ -159,7 +161,7 @@ for op in ops:
                 ld.ellipse([op['x'] * S - rx, op['y'] * S - ry, op['x'] * S + rx, op['y'] * S + ry], fill=col + (al,))
             base.alpha_composite(layer)
 
-dst = os.path.join(ROOT, 'QA', '截图', '%s_%dx%d@2x.png' % (TAG, W, H))
+dst = os.path.join(ROOT, 'QA', '截图', '%s_%dx%d@%gx.png' % (TAG, W, H, S))
 os.makedirs(os.path.dirname(dst), exist_ok=True)
 base.convert('RGB').save(dst)
 print('saved', dst, base.size)

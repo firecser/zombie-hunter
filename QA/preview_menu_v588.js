@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const txt = fs.readFileSync(path.join(ROOT, 'game copy.js'), 'utf8');
+const SRC = process.env.GAME_SRC || 'game copy.js';   // 允许指向临时源码（出商店图用）
+const txt = fs.readFileSync(path.join(ROOT, SRC), 'utf8');
 const W = Number(process.argv[2] || 375), H = Number(process.argv[3] || 812);
 const OUT = process.argv[4] || 'out_menu.json';
 const SCENE = process.argv[5] || 'menu';   // menu | setting
@@ -158,7 +159,7 @@ const names = ['__ctx', '__imgs', '__bg', '__W', '__H', '__player', '__diff', '_
 const vals = [ctx, uiImgs, menuBgImg, W, H,
     { coins: 1234567, gems: 128, dropBuff: 10, level: 4, dailyLast: '', bestValue: {}, codex: { w1: 3 } },
     [{ name: '轻松', desc: '9×9 · 10 雷' }, { name: '标准', desc: '12×12 · 20 雷' }, { name: '硬核', desc: '16×16 · 54 雷' }],
-    { name: '制霸新手村的骷髅怪', version: '5.9.2', developer: '郭晓宇', email: 'firecser@163.com', icp: '' }, null,
+    { name: '制霸新手村的骷髅怪', version: '5.9.3', developer: '郭晓宇', email: 'firecser@163.com', icp: '' }, null,
     (v) => '¥' + (v >= 10000 ? (v / 10000).toFixed(2) + '万' : String(v)),
     () => '2026-12-13', 0, SCENE];
 new Function(...names, code)(...vals);
