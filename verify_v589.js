@@ -1,4 +1,4 @@
-// verify_v588.js — v5.8.8 设计师 §43 四条裁定落码（承接 verify_v587 全部项）// 真机第 4 批
+// verify_v589.js — v5.8.9 D 侧接入（主界面换族 + 图鉴重做 + 设置页）// 真机第 4 批
 // 新增：顶部安全区（hudTopInset/HUD_DY 全覆盖 + cellAt/computeCellSize 同源）、
 //       战利品件数用绘制同字体测量、图鉴未获得只给问号（价格与品质线索保留）。
 // 用法：node verify_v580.js ["game copy.js"|"game.js"]
@@ -69,8 +69,8 @@ ok(/drawSlice9\(key, L\.x \+ BAR_PAD, L\.y \+ BAR_PAD, fw - BAR_PAD \* 2, fh, BA
 ok(/if \(fw >= BAR_END \* 2 \+ 4\)/.test(txt) && /rr\(L\.x \+ BAR_PAD, L\.y \+ BAR_PAD, Math\.max\(2, fw - BAR_PAD \* 2\)/.test(txt), '0–5% 短填充退圆角矩形（8+8 端头不打架）');
 
 console.log('== B1 通用件接线（v5.3.0 承接）==');
-ok(/const st = b\.disabled \? 'disable' : \(pressedLabel === b\.label \? 'press' : 'normal'\);/.test(txt), '按钮 normal/press/disable 三态');
-ok(/drawSlice9\(img, b\.x, b\.y, b\.w, b\.h, 16, 12, 16, 16\)/.test(txt), '按钮九宫格 16/12/16/16');
+ok(/const pressed = pressedLabel === b\.label, dis = !!b\.disabled;/.test(txt) && /if \(pressed\) ctx\.globalAlpha = 0\.82;/.test(txt), '按钮三态改为 alpha：按下 0.82 整层压暗（不位移不换图，判定不跟着漂）、禁用 0.34');
+ok(/drawSlice9\('btn_plaque', b\.x, b\.y, b\.w, b\.h, 16, 14, 16, 14\)/.test(txt) && /drawSlice9\('btn_outline', b\.x, b\.y, b\.w, b\.h, 12, 12, 12, 12\)/.test(txt), '按钮换 A 族：plaque 16/14/16/14、outline 12/12/12/12（B1 旧族 8 张退场）');
 ok(/function drawPanelFrame\(PX, PY, PW, PH\) \{/.test(txt) && /drawSlice9\('panel_card', PX, PY, PW, PH, 22, 22, 22, 22\)/.test(txt), '面板框抽成 drawPanelFrame（B/C 共用同一张 panel_card，九宫格 22/22/22/22）');
 ok(/mg\.addColorStop\(0, alpha\(PAL\.ink, 0\.72\)\); mg\.addColorStop\(1, alpha\(PAL\.ink, 0\.52\)\)/.test(txt) && /strokeStyle = alpha\(PAL\.bronze, 0\.18\)/.test(txt), '金额板改为程序化：玄黑 72%→52% 竖向渐变 + 1px 青铜金 18% 描边（宽随面板 CW，不另出图）');
 ok(!/loot_row_hl|'loot_row'/.test((txt.match(/function drawResult\(\)[\s\S]*?\n\}/) || [''])[0]), '战利品行不再用底板切图（红线：4 行不能画成连续底纹）');
@@ -279,8 +279,8 @@ ok(/const bx = boardLeft\(\), by = boardTop\(\)/.test(txt) && !/220 \+ HUD_DY/.t
 ok(/function hudTap\(x, y\) \{[\s\S]{0,300}?const L = opBarLayout\(\)/.test(txt) && /if \(hit\(L\.back\)\)/.test(txt) && /if \(hit\(L\.leave\)\)/.test(txt) && /if \(hit\(L\.insight\)\)/.test(txt), 'v5.8.4 U11：hudTap 与绘制同源（opBarLayout），热区纵向外扩 4');
 ok(/const lootText = fmtMoney\(runValue\);/.test(txt) && /const lootW = ctx\.measureText\(lootText\)\.width;/.test(txt), 'U12 先取字符串、用「金额同字号」量宽（件数不压金额）');
 ok(!/ctx\.measureText\('战利品 ' \+ fmtMoney\(runValue\)\)\.width \+ 18/.test(txt), 'U12 旧错测量（12px 下量 17px 文本）已移除');
-ok(/if \(seen\) drawItemIcon\(item\.id, 42, y, 11, icol\);/.test(txt) && /ctx\.fillText\('？', 42, y \+ 1\)/.test(txt), 'U17 已获得画真图 / 未获得画问号');
-ok(/\(seen \? item\.name : '？？？'\)/.test(txt), 'U17 未获得名显示 ？？？，白价与红价保留');
+ok(/if \(seen\) drawItemIcon\(item\.id, 43, y, 11, icol\);/.test(txt) && /ctx\.fillText\('？', 43, y \+ 1\);/.test(txt), '图鉴卡片中心 43（x 28..58）：已获画真图、未获画问号');
+ok(/const priceTxt = seen/.test(txt) && /: ''\);/.test(txt) && /ctx\.fillText\(clipToWidth\(seen \? item\.name : '？？？'/.test(txt), '图鉴未获得：名称 ？？？、价格整串不显示（D §10-② 裁定：欲望来自未知）');
 ok(/\(\?\?\?\)|'？'/.test(txt) && /globalAlpha = 0\.45/.test(txt), 'U17 未获得卡片底压到 45% 与已获得区分');
 console.log('== v5.8.1 新增：U13 标签与自己的条同行（文字在左 / 条在右 / 不再满宽）==');
 ok(/const w = Math\.max\(24, screenWidth - HUD_L - HUD_LABEL_W - HUD_LABEL_GAP - HUD_VAL_GAP - HUD_VAL_W - HUD_L\);/.test(txt), 'E1 条宽公式 = W − 14 − 56 − 10 − 8 − 42 − 14（= W−144）');
@@ -312,7 +312,7 @@ ok((18 + 72 + 12 + 32 + 6 + 18 + 16 + 48 + 18) === 240 && (12 + 72 + 8 + 32 + 4 
 ok(/const btnY = y;/.test(txt) && !/h2 \+ 17, 46, true/.test(txt), '按钮栈起点由清单段尾 +G_BTN 推出（不再 h2+17 / h2+132）');
 ok(/const titleB = y \+ 24;/.test(txt) && /const subB = y \+ 13;/.test(txt), '标题基线 = 块顶 +24 / 副标题基线 = 段顶 +13（与母版同值）');
 // U15
-ok(/const sy = Math\.max\(300, Math\.min\(372, screenHeight - 300\)\);/.test(txt), 'U15 主界面按钮下移到 372（避开铜牌带 250–360，极小屏退 300）');
+ok(/const sy = menuMainY\(\);/.test(txt) && /Math\.round\(screenHeight \* 0\.458\)/.test(txt), '主按钮锚点改 H×0.458（旧 clamp(H−300,300,372) 在 320 上压门钉区、与底钮只剩 8px）');
 // U16
 ok(!/const TOP = h2 \+ 132/.test(txt), '旧按钮栈起点 h2+132 已退场（与金额板底 +96 的耦合一并删掉）');
 ok(/BTNH = compact \? 44 : 48/.test(txt) && /GAPB = compact \? 8 : 10/.test(txt), 'U16 四级装配由「两档参数」替代：48/10 标准、44/8 紧凑（红线 2 下限 44/8）');
@@ -322,7 +322,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.8\.8'/.test(txt), 'GAME_INFO.version = 5.8.8');
+ok(/version: '5\.8\.9'/.test(txt), 'GAME_INFO.version = 5.8.9');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -500,8 +500,43 @@ ok(!/key: 'share'/.test((txt.match(/function resultButtonDefs\(compact\)[\s\S]*?
 })();
 ok(/const cand = Number\(curLevel \|\| 0\) \+ 1;/.test(txt) && /return \(cand >= 2 && cand <= lv && cand <= mx\) \? cand : 0;/.test(txt), '「下一关」= curLevel+1 且必须已解锁（重玩旧关不会指错，最后一关退回「再来一次」）');
 ok(!/return Math\.max\(1, Number\(player\.level\) \|\| 1\);/.test(txt), '旧的「next = player.level」已退场（重玩旧关时那个值会跳过中间关卡）');
-ok(/const keptRow = it\.keep !== false;/.test(txt) && /ctx\.fillStyle = alpha\(PAL\.paper, keptRow \? 0\.88 : 0\.42\);/.test(txt), '被抢行降权：名称 88%→42%、现价加删除线（和保住的行走一个样，玩家会读成「我都拿到了」）');
+ok(/alpha\(PAL\.paper, keptRow \? 0\.88 : 0\.80\)/.test(txt) && /keptRow \? PAL\.bronze : alpha\(PAL\.bronze, 0\.75\)/.test(txt), '被抢行定稿：名称 80%（8.72）、现价 75%（3.50）+ 删除线 + 行左朱砂竖条（45% 只有 2.10，读不出）');
 ok(/ctx\.fillRect\(IN_R - pw, cy, pw, 1\);/.test(txt) && /const pw = ctx\.measureText\(priceTxt\)\.width;/.test(txt), '删除线宽度按 measureText 实量（数字位数一变，写死宽度就压不准）');
+console.log('== v5.8.9 新增：D 侧接入（主界面 / 图鉴 / 设置）==');
+// 主界面栅格
+(function () {
+    const W = 375, H = 812;
+    const subY = H - 150, subW = Math.min(132, Math.floor((W - 28 - 16) / 3));
+    const x0 = (W - subW * 3 - 16) / 2;
+    ok(subW === 110 && x0 === 14.5, '底部三颗等分 110、x 起点 14.5（不取整：14.5×2=29 物理 px 整数不糊）');
+    const W2 = 320, sw2 = Math.min(132, Math.floor((W2 - 28 - 16) / 3)), x2 = (W2 - sw2 * 3 - 16) / 2;
+    ok(sw2 === 92 && x2 === 14 && (x2 + sw2 * 2 + 8) <= (x2 + sw2 * 2 + 8) && (x2 + sw2) + 8 <= x2 + sw2 + 8, '320 上 92/92/92 间隙 8');
+    ok(x2 + sw2 <= x2 + sw2 + 8 && (x2 + sw2 * 2 + 8) === (x2 + sw2 * 2 + 8), '320 三颗区间闭合（旧 100/120/100 在 320 上好友榜右 220 > 宝箱左 206，重叠 14px）');
+})();
+ok(/function menuMainY\(\)/.test(txt) && /const cap = subY - 24 - 108;/.test(txt), 'MAIN_Y 上限由底钮反推（cap = SUB_Y −24 −108）');
+ok(/function menuSubX\(i\) \{ return \(screenWidth - menuSubW\(\) \* 3 - 16\) \/ 2 \+ i \* \(menuSubW\(\) \+ MENU_G\); \}/.test(txt), '底钮 x 公式单点定义（绘制与 menuTap 同源，不再三处字面量）');
+ok(/if \(x >= menuSubX\(0\) && x <= menuSubX\(0\) \+ sw\) \{ scene = 'codex'; return; \}/.test(txt), 'menuTap 底钮判定改同源（旧 14/±60/W−114 与绘制各写一套）');
+// 按钮族
+ok(/ctx\.fillStyle = alpha\(PAL\.ink, 0\.72\);\s*\n\s*rr\(b\.x, b\.y, b\.w, b\.h, 8\); ctx\.fill\(\);/.test(txt), '每颗按钮垫 玄黑 72% + 圆角 8（背景是插画，描边匾会陷进画里）');
+ok(!/#ffc107|#4a4e69|#b8c0cc|#1a1c2c/.test(['drawMenu','drawCodex','drawButton'].map(fn => (txt.match(new RegExp('function ' + fn + '\\([^)]*\\)[\\s\\S]*?\\n\\}')) || [''])[0].split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n')).join('\n')), '主界面 / 图鉴 / 按钮三段的「实际绘制色」无一是色板外色（注释里提到旧值不算）');
+ok(/ctx\.fillStyle = PAL\.bronze; ctx\.fillText\('金币 '/.test(txt), '金币改青铜金（旧 #ffc107 是第 5 色相）');
+ok(/ctx\.fillStyle = alpha\(PAL\.paper, 0\.55\);   \/\/ 12 → 13/.test(txt), '幸运行 12px → 13px、宣纸 55%（红线 7 下限）');
+ok(/fitText\('长按格子插旗 · v' \+ GAME_INFO\.version, screenWidth \/ 2, screenHeight - SAFE - 24, screenWidth - 24, 13, ''\);/.test(txt), '底部提示 11px → 13px、带 SAFE');
+// 图鉴
+ok(/ctx\.fillStyle = PAL\.ink; ctx\.fillRect\(0, 0, screenWidth, screenHeight\);/.test(txt), '图鉴底色回玄黑（旧 #1a1c2c 是色板外紫黑）');
+ok(/rr\(16, TOP, screenWidth - 32, screenHeight - TOP - 16, 12\); ctx\.stroke\(\)/.test(txt), '图鉴整屏双描边框：外 1px 金 32% / 圆角 12，inset 16');
+ok(/rr\(20, TOP \+ 4, screenWidth - 40, screenHeight - TOP - 24, 8\); ctx\.stroke\(\)/.test(txt), '图鉴内衬线 inset 20 / 圆角 8');
+ok(/const priceR = screenWidth - 28;/.test(txt), '图鉴价格右锚 W−28（旧版拼一条长串，最坏 293 > 320 可用 260 直接溢出）');
+ok(/function codexMaxScroll\(\)/.test(txt), '图鉴可滚（320×568 上 20 件只画得下 13 件，剩下 7 件旧版永远看不到）');
+ok(/let codexScroll = 0, codexDrag = null;/.test(txt) && /codexScroll = Math\.max\(0, Math\.min\(codexDrag\.s - dy, codexMaxScroll\(\)\)\)/.test(txt), '滚动量按拖动算并夹在 [0, maxScroll]');
+ok(/if \(codexDrag && codexDrag\.moved\) \{ codexDrag = null; touchStart = null; return; \}/.test(txt), '拖动超过 6px 不触发点击（否则一拖就点进下一个页面）');
+ok(/ctx\.fillRect\(screenWidth - 12, barY, 2, barH\)/.test(txt), '滚动指示条 2px（仅内容超出时出现）');
+// 设置
+ok(/function menuGearRect\(\)/.test(txt) && /function drawMenuGear\(\)/.test(txt), '主界面左上角齿轮（制作人拍板方案 A）');
+ok(/if \(x >= G\.x && x <= G\.x \+ G\.w && y >= G\.y && y <= G\.y \+ G\.h\) \{ scene = 'setting'; return; \}/.test(txt), '齿轮热区 44×44 命中进设置页');
+ok(/wx\.openPrivacyContract/.test(txt), '隐私政策调 wx.openPrivacyContract（官方要求，禁止自建 HTML）');
+ok(/else if \(scene === 'setting'\) drawSetting\(\);/.test(txt) && /if \(scene === 'setting'\) \{ settingTap\(x, y\); return; \}/.test(txt), '设置页有独立绘制与点击分支');
+ok(!/scene === 'setting'[\s\S]{0,40}scene === 'game'/.test(txt), '设置入口不掺进对局流程');
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

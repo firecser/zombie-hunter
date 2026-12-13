@@ -9,6 +9,7 @@ const ROOT = path.join(__dirname, '..');
 const txt = fs.readFileSync(path.join(ROOT, 'game copy.js'), 'utf8');
 const W = Number(process.argv[2] || 375), H = Number(process.argv[3] || 812);
 const OUT = process.argv[4] || 'out_menu.json';
+const SCENE = process.argv[5] || 'menu';   // menu | setting
 
 function cut(a, b, label) {
     const i = txt.indexOf(a);
@@ -104,9 +105,14 @@ const ladder = cut('const LADDER = [', '];', 'LADDER') + '];';
 const quality = cut('const QUALITY = [', '];', 'QUALITY') + '];';
 const bgSeg = cut('function drawMenuBg() {', '// 整图拉伸绘制', 'drawMenuBg');
 const rrSeg = cut('function rr(x, y, w, h, r) {', 'function drawButton(b, primary) {', 'rr');
-const btnSeg = cut('function drawButton(b, primary) {', '\nlet shareBusy', 'drawButton');
+const btnSeg = cut('function drawButton(b, primary) {', '\nfunction ', 'drawButton');
 const d9Seg = cut('function drawSlice9(k, x, y, w, h, ml, mt, mr, mb) {', '// 按钮按压态跟踪', 'drawSlice9');
+const gridSeg = cut('const MENU_M = 14, MENU_G = 8;', 'function menuButtons() {', 'D 栅格');
 const menuBtnSeg = cut('function menuButtons() {', '\nfunction ', 'menuButtons');
+const settingSeg = cut('function settingRows() {', '// 图鉴滚动（D §12-1', '设置页');
+const palSeg = cut('const PAL = {', '// 单条绘制：槽 + 填充', 'PAL');
+const clipSeg = cut('function clipToWidth(text, maxW, size, weight) {', '\nfunction ', 'clipToWidth');
+const gearSeg = cut('function menuGearRect() {', '\nfunction drawMenu() {', '齿轮');
 const drawMenuSeg = cut('function drawMenu() {', '\nfunction ', 'drawMenu');
 const levelCfgSeg = cut('function levelCfg(n) {', '\nfunction ', 'levelCfg');
 
@@ -118,6 +124,13 @@ const GAME_INFO = __info;
 const pressedLabel = __pl;
 const uiButtons = [];
 const fmtMoney = __fmt, dayKey = __day;
+const HUD_DY = __huddy, SCENE = __scene;
+const IS_WX = false, wx = {};
+const toastMsg = { text: '' };
+${palSeg}
+${clipSeg}
+${gridSeg}
+${settingSeg}
 ${quality}
 ${ladder}
 ${levelCfgSeg}
@@ -133,17 +146,18 @@ function fitText(text, x, y, maxWidth, size, weight) {
     ctx.fillText(String(text), x, y, maxWidth);
 }
 ${menuBtnSeg}
+${gearSeg}
 ${drawMenuSeg}
-drawMenu();
+if (SCENE === 'setting') drawSetting(); else drawMenu();
 `;
-const names = ['__ctx', '__imgs', '__bg', '__W', '__H', '__player', '__diff', '__info', '__pl', '__fmt', '__day'];
+const names = ['__ctx', '__imgs', '__bg', '__W', '__H', '__player', '__diff', '__info', '__pl', '__fmt', '__day', '__huddy', '__scene'];
 const vals = [ctx, uiImgs, menuBgImg, W, H,
     { coins: 1234567, gems: 128, dropBuff: 10, level: 4, dailyLast: '', bestValue: {}, codex: { w1: 3 } },
     [{ name: '轻松', desc: '9×9 · 10 雷' }, { name: '标准', desc: '12×12 · 20 雷' }, { name: '硬核', desc: '16×16 · 54 雷' }],
     { version: '5.8.8' }, null,
     (v) => '¥' + (v >= 10000 ? (v / 10000).toFixed(2) + '万' : String(v)),
-    () => '2026-12-13'];
+    () => '2026-12-13', 0, SCENE];
 new Function(...names, code)(...vals);
 
 fs.writeFileSync(path.join(ROOT, 'QA', OUT), JSON.stringify({ W, H, ops }, null, 0), 'utf8');
-console.log('menu W=' + W, 'H=' + H, 'ops=' + ops.length);
+console.log(SCENE + ' W=' + W, 'H=' + H, 'ops=' + ops.length);

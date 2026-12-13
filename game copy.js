@@ -276,7 +276,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.8.8',    developer: '郭晓宇',
+    version: '5.8.9',    developer: '郭晓宇',
     email: 'firecser@163.com',
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
 };
@@ -974,6 +974,7 @@ function handleTap(x, y, longPress) {
     if (scene === 'menu') { menuTap(x, y); return; }
     if (scene === 'result') { resultTap(x, y); return; }
     if (scene === 'rank') { rankTap(x, y); return; }
+    if (scene === 'setting') { settingTap(x, y); return; }
     if (scene === 'codex') {   // v5.5.1 BUG-003：图鉴返回路由（此前缺失，真机困在图鉴页）
         for (const b of codexButtons()) {
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { scene = 'menu'; return; }
@@ -1066,7 +1067,7 @@ function openRank(key) {
 }
 // 图鉴页按钮（v5.5.1 BUG-003 修复：绘制与点击判定同一来源，此前 handleTap 无 codex 分支导致真机困在图鉴页）
 function codexButtons() {
-    return [{ key: 'back', label: '返回', x: screenWidth / 2 - 90, y: screenHeight - 60, w: 180, h: 44 }];
+    return [{ key: 'back', label: '返回', x: screenWidth / 2 - 90, y: screenHeight - Math.max(0, HUD_DY) - 72, w: 180, h: 44 }];
 }
 function rankButtons() {
     const bw = 110, bh = 46, gap = 10;
@@ -1123,12 +1124,23 @@ function loginTap(x, y) {
         if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { startLevel(1); return; }  // 首次 → 教学关
     }
 }
+// 主界面栅格（D 侧单一真源）：M=14 边距、G=8 底钮间隙、U=4 间距单位
+const MENU_M = 14, MENU_G = 8;
+function menuMainY() {
+    const SAFE = Math.max(0, HUD_DY);
+    const subY = menuSubY();
+    const cap = subY - 24 - 108;                  // 中部块 = 48 + 12 + 48
+    return Math.max(16 + SAFE, Math.min(Math.round(screenHeight * 0.458), cap));
+}
+function menuSubY() { return screenHeight - Math.max(0, HUD_DY) - 150; }
+function menuSubW() { return Math.min(132, Math.floor((screenWidth - MENU_M * 2 - 16) / 3)); }
+function menuSubX(i) { return (screenWidth - menuSubW() * 3 - 16) / 2 + i * (menuSubW() + MENU_G); }   // 不取整：14.5×2=29 物理 px 整数不糊
 function menuButtons() {
-    // [LAYOUT-PLACEHOLDER] 按钮纵向起点 372/300 —— 占位，待 UI §31 定稿（背景铜牌带 250–360 不可压）。
-    const bw = 220, bh = 50, cx = screenWidth / 2;
-    // v5.8.2 U15：252 → 372（避开背景图铜牌带 250–360，按钮不再压在纹样上，中间留白 42%→24%）。
-    // 上限由底部三入口反推：留 40px 间隙；极小屏（≤600 逻辑高）退到 300 保可用，宁可压纹样不压入口。
-    const sy = Math.max(300, Math.min(372, screenHeight - 300));
+    // v5.8.9 D 侧定稿（elements_D@v1 §1/§3）：主钮 220×48、间距 12、
+    // 锚点 = min(round(H×0.458), 底部行顶 −24 −108)。旧 clamp(H−300,300,372) 在 320 上给 300，
+    // 与底部行只剩 8px，且比画面对齐值低 40px、压住门钉区。
+    const bw = Math.min(220, screenWidth - 56), bh = 48, cx = screenWidth / 2, gapM = 12;
+    const sy = menuMainY();
     const btns = [];
     // 关卡主按钮（第1关教学 → 第2关陡坡 → 阶梯）
     const lv = levelCfg(player.level);
@@ -1140,12 +1152,12 @@ function menuButtons() {
     const dk = 'd' + dayKey();
     const dbest = (player.bestValue && player.bestValue[dk]) || 0;
     btns.push({
-        x: cx - bw / 2, y: sy + (bh + 10), w: bw, h: bh, kind: 'daily',
+        x: cx - bw / 2, y: sy + (bh + gapM), w: bw, h: bh, kind: 'daily',
         label: '每日猎场 · 今日同盘', sub: '9×9 · 行动力10 · 今日最佳 ' + fmtMoney(dbest)
     });
     // 自由挑战三档（v4.0.0 经典模式保留）· v5.7.7：仅内部测试出现，正式版隐藏（§32.4 拍板 5）
     if (SHOW_FREE_MODES) DIFFICULTY.forEach((d, i) => btns.push({
-        x: cx - bw / 2, y: sy + (bh + 10) * (i + 2), w: bw, h: bh, kind: 'free', diff: i,
+        x: cx - bw / 2, y: sy + (bh + gapM) * (i + 2), w: bw, h: bh, kind: 'free', diff: i,
         label: '自由 · ' + d.name, sub: d.desc
     }));
     return btns;
@@ -1159,13 +1171,17 @@ function menuTap(x, y) {
             return;
         }
     }
-    // 底部：图鉴 / 好友榜 / 每日宝箱（v5.2.0 新增分关卡好友榜）
-    const by = screenHeight - 150;
+    // 底部三颗：判定与绘制同源（menuSubX / menuSubW）——旧版三处字面量 14/±60/W−114 与绘制各写一套
+    const by = menuSubY(), sw = menuSubW();
     if (y >= by && y <= by + 44) {
-        if (x >= 14 && x <= 14 + 100) { scene = 'codex'; return; }
-        if (x >= screenWidth / 2 - 60 && x <= screenWidth / 2 + 60) { openRank(rankLevelKey); return; }
-        if (x >= screenWidth - 114 && x <= screenWidth - 14) { dailyChest(); return; }
+        if (x >= menuSubX(0) && x <= menuSubX(0) + sw) { scene = 'codex'; return; }
+        if (x >= menuSubX(1) && x <= menuSubX(1) + sw) { openRank(rankLevelKey); return; }
+        if (x >= menuSubX(2) && x <= menuSubX(2) + sw) { dailyChest(); return; }
+        return;   // 落在间隙不命中，避免误触
     }
+    // 设置（只在主界面有这个入口）
+    const G = menuGearRect();
+    if (x >= G.x && x <= G.x + G.w && y >= G.y && y <= G.y + G.h) { scene = 'setting'; return; }
 }
 function dailyChest() {
     const today = new Date().toDateString();
@@ -1218,25 +1234,39 @@ function rr(x, y, w, h, r) {
     ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
     ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
 }
+// v5.8.9 D 侧：按钮换 A 族（plaque / outline）。B1 旧族的亮黄 #ffc107 与紫灰 #4a4e69 都不在四色板里
+// （红线 8），且 §32.6 定过「A 是地基，D 的按钮语言必须跟 A 统一」。
+// 按下 = 整层 alpha 0.82，不位移不换图（A 已定：位移会让点击判定跟着漂）。
 function drawButton(b, primary) {
     uiButtons.push(b);
+    const pressed = pressedLabel === b.label, dis = !!b.disabled;
     ctx.save();
-    // B1 冻结切图：press 阴影带已在图内（参数表 4-1），按下无需再整体下移
-    const st = b.disabled ? 'disable' : (pressedLabel === b.label ? 'press' : 'normal');
-    const img = primary ? 'btn_p_' + st : 'btn_s_' + st;
-    if (!drawSlice9(img, b.x, b.y, b.w, b.h, 16, 12, 16, 16)) {
-        // fallback：切图未就绪时按 v5.2.1 程序化样式
-        ctx.fillStyle = primary ? '#0f3460' : '#2d2f44';
-        rr(b.x, b.y + 4, b.w, b.h, 8); ctx.fill();
-        ctx.fillStyle = primary ? '#ffc107' : '#4a4e69';
+    if (pressed) ctx.globalAlpha = 0.82;
+    if (dis) ctx.globalAlpha = 0.34;
+    // 衬底：背景是插画，描边匾直接放上去会「陷进画里」（A 用整条遮罩解决同一问题，这里按颗给）
+    if (b.backdrop !== false) {
+        ctx.fillStyle = alpha(PAL.ink, 0.72);
         rr(b.x, b.y, b.w, b.h, 8); ctx.fill();
-        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; rr(b.x, b.y, b.w, b.h, 8); ctx.stroke();
     }
-    ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.45)' : (primary ? '#1a1c2c' : '#ffffff');
+    const okImg = primary
+        ? drawSlice9('btn_plaque', b.x, b.y, b.w, b.h, 16, 14, 16, 14)
+        : drawSlice9('btn_outline', b.x, b.y, b.w, b.h, 12, 12, 12, 12);
+    if (!okImg) {
+        ctx.fillStyle = primary ? alpha(PAL.bronze, 0.20) : alpha('#2D332B', 0.92);
+        rr(b.x, b.y, b.w, b.h, 6); ctx.fill();
+        ctx.strokeStyle = alpha(PAL.bronze, primary ? 0.85 : 0.35); ctx.lineWidth = 1.5;
+        rr(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, 6); ctx.stroke();
+    }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // 深底匾上黑字读不出 → 一律宣纸；宝箱用青铜金给收益入口多一档权重（D §4 D06c）
+    ctx.fillStyle = dis ? alpha(PAL.paper, 0.45) : alpha(b.bronzeText ? PAL.bronze : PAL.paper, 1);
     ctx.font = 'bold 18px sans-serif';
-    fitText(b.label, b.x + b.w / 2, b.y + (b.sub ? b.h / 2 - 8 : b.h / 2), b.w - 16, 18, 'bold');   // v5.7.7：按钮文字宽度约束
-    if (b.sub) { ctx.fillStyle = b.disabled ? 'rgba(255,255,255,0.35)' : (primary ? '#333' : '#b8c0cc'); fitText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 12, b.w - 16, 12, ''); }
+    fitText(b.label, b.x + b.w / 2, b.y + (b.sub ? b.h / 2 - 9 : b.h / 2), b.w - 16, 18, 'bold');
+    if (b.sub) {
+        ctx.fillStyle = dis ? alpha(PAL.paper, 0.35) : alpha(PAL.paper, 0.62);
+        ctx.font = '13px sans-serif';   // 12 → 13：回到红线 7 正文下限
+        fitText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 11, b.w - 16, 13, '');
+    }
     ctx.restore();
 }
 function drawSkull(x, y, size) {
@@ -1443,24 +1473,54 @@ function menuSafeRight() {
     if (!menuButtonRect) { try { menuButtonRect = wx.getMenuButtonBoundingClientRect(); } catch (e) { menuButtonRect = null; } }
     return menuButtonRect ? Math.max(160, menuButtonRect.left - 12) : screenWidth - 12;
 }
+// 设置入口（左上角齿轮，与右上角胶囊分开）。制作人 16:20 拍板：方案 A，**只在主界面显示**。
+// [LAYOUT-PLACEHOLDER] 视觉 18×18 程序化 + 热区 44×44 —— 设计师 D 稿未覆盖此件（我 §45 发问晚于他交付），
+// 正式齿轮切图与最终位置请他补；参数集中在这一个函数里，替他一处替换即可。
+function menuGearRect() {
+    const TOP = 16 + Math.max(0, HUD_DY);
+    return { x: MENU_M, y: TOP, w: 44, h: 44, cx: MENU_M + 22, cy: TOP + 22 };
+}
+function drawMenuGear() {
+    const G = menuGearRect(), r = 9;
+    ctx.save();
+    ctx.strokeStyle = alpha(PAL.paper, pressedLabel === '设置' ? 0.9 : 0.62);
+    ctx.lineWidth = 1.5; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.arc(G.cx, G.cy, r * 0.62, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(G.cx + Math.cos(a) * r * 0.62, G.cy + Math.sin(a) * r * 0.62);
+        ctx.lineTo(G.cx + Math.cos(a) * r, G.cy + Math.sin(a) * r);
+        ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(G.cx, G.cy, r * 0.24, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+}
 function drawMenu() {
-    // v5.7.7 主界面精简（§32.4 拍板 5）：去掉标题/副标题/骷髅头，改画共用背景图；保留金币·钻石·幸运、底部三按钮、版本号
+    // v5.7.7 主界面精简（§32.4 拍板 5）：去掉标题/副标题/骷髅头，改画共用背景图
+    // v5.8.9 D 侧定稿：按钮换 A 族 + 底部三颗等分 + 货币色回四色板 + 设置齿轮
     drawMenuBg();
+    const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
+    // 设置齿轮（先画，避免被按钮衬底覆盖）
+    drawMenuGear();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     menuButtons().forEach((b, i) => drawButton(b, i === 0));
-    // 金币/钻石
+    // 货币三行：金币青铜金（5.13:1）/ 钻石保留 #4fc3f7（q2 品质色，在允许集内）/ 幸运宣纸 55%（4.88:1）
+    // x 从 20 让到 64，给左上角齿轮腾位
+    const cx0 = MENU_M + 50;
     ctx.textAlign = 'left'; ctx.font = 'bold 15px sans-serif';
-    ctx.fillStyle = '#ffc107'; ctx.fillText('金币 ' + player.coins, 20, 34);
-    ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻石 ' + player.gems, 20, 58);
-    ctx.textAlign = 'left'; ctx.fillStyle = '#b8c0cc'; ctx.font = '12px sans-serif';
-    ctx.fillText('幸运+' + player.dropBuff + '%', 20, 82);   // v5.6.2 BUG-010：移离右上胶囊区
-    // 底部按钮（v5.2.0：中间新增好友榜）
-    const by = screenHeight - 150;
-    drawButton({ x: 14, y: by, w: 100, h: 44, label: '图鉴' }, false);
-    drawButton({ x: screenWidth / 2 - 60, y: by, w: 120, h: 44, label: '好友榜' }, false);
-    drawButton({ x: screenWidth - 114, y: by, w: 100, h: 44, label: '宝箱', disabled: player.dailyLast === new Date().toDateString() }, true);
-    ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = '11px sans-serif';
-    fitText('长按格子插旗 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - 20, screenWidth - 24, 11, '');
+    ctx.fillStyle = PAL.bronze; ctx.fillText('金币 ' + player.coins, cx0, TOP + 18);
+    ctx.fillStyle = '#4fc3f7'; ctx.fillText('钻石 ' + player.gems, cx0, TOP + 42);
+    ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, 0.55);   // 12 → 13（红线 7）
+    ctx.fillText('幸运+' + player.dropBuff + '%', cx0, TOP + 66);
+    // 底部三颗：等分（旧 100/120/100 在 320 上好友榜右 220 > 宝箱左 206，重叠 14px —— 真 bug）
+    const by = menuSubY(), sw = menuSubW();
+    drawButton({ x: menuSubX(0), y: by, w: sw, h: 44, label: '图鉴' }, false);
+    drawButton({ x: menuSubX(1), y: by, w: sw, h: 44, label: '好友榜' }, false);
+    drawButton({ x: menuSubX(2), y: by, w: sw, h: 44, label: '宝箱', bronzeText: true,
+                 disabled: player.dailyLast === new Date().toDateString() }, false);
+    ctx.textAlign = 'center'; ctx.fillStyle = alpha(PAL.paper, 0.55); ctx.font = '13px sans-serif';   // 11 → 13
+    fitText('长按格子插旗 · v' + GAME_INFO.version, screenWidth / 2, screenHeight - SAFE - 24, screenWidth - 24, 13, '');
 }
 // v5.8.4 A 侧：底部操作条（返回 / 洞察 / 撤离）。三槽尺寸与间距由 UI 定稿（elements_A@v2 A22–A25 + §2.1）。
 // 权重梯度靠「尺寸差 + 材质差」而非颜色：洞察 96×48 实底匾 > 返回/撤离 76×44 描边。
@@ -2060,20 +2120,25 @@ function drawResult() {
             // 和保住的行走一个样，玩家会读成「这些我都拿到了」。降权用明度 + 删除线，不加新图。
             // 用宣纸 45% 而不是朱砂 45%：朱砂在玄黑底上 45% 只有 2.4:1，连「这行有字」都读不出。
             const keptRow = it.keep !== false;
+            // v5.8.9（设计师 §45.1 裁定）：45% 只有 2.10:1，不叫降权叫读不出。定稿 名称 80%（8.72）/ 现价 75%（3.50）。
+            // 玄黑底上降权的可视空间只有 1.2 倍明度差，剩下的权重必须靠结构手段（删除线 + 左侧朱砂竖条）。
             // 名称（measureText 截断，不按字数）
             ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-            ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, keptRow ? 0.88 : 0.42);
+            ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.paper, keptRow ? 0.88 : 0.80);
             ctx.fillText(clipToWidth(it.name, nameMax, 13, ''), L.PX + L.IN + 28, cy);
             // 现价（金 500）右锚内容右边界
             ctx.textAlign = 'right'; ctx.font = 'bold 13px sans-serif';
-            ctx.fillStyle = keptRow ? PAL.bronze : alpha(PAL.bronze, 0.45);
+            ctx.fillStyle = keptRow ? PAL.bronze : alpha(PAL.bronze, 0.75);
             const priceTxt = fmtMoney(it.value);
             ctx.fillText(priceTxt, IN_R, cy);
             if (!keptRow) {
                 // 删除线：只压现价文字本身，宽度按 measureText 实量（数字宽度随位数变）
                 const pw = ctx.measureText(priceTxt).width;
-                ctx.fillStyle = alpha(PAL.paper, 0.42);
+                ctx.fillStyle = alpha(PAL.paper, 0.80);
                 ctx.fillRect(IN_R - pw, cy, pw, 1);
+                // 行左 2×16 朱砂竖条：纯装饰（朱砂 100% 只有 2.67，不承载阅读），语义由删除线 + 金额板承载
+                ctx.fillStyle = alpha(PAL.cinnabar, 1);
+                ctx.fillRect(L.PX + L.IN + 2, cy - 8, 2, 16);
             }
             // 升品标记：统一 ↑（原价 < 现价，→ 会被读成「打折」，与战利品语感相反；一个符号管两档）
             ctx.textAlign = 'center'; ctx.font = '13px sans-serif'; ctx.fillStyle = alpha(PAL.bronze, 0.45);
@@ -2216,38 +2281,161 @@ function shareLoot() {
         }, challenge ? (gap > 0 ? ('同盘挑战 · 差 ' + gap + ' 只') : '同盘挑战 · 已通关') : '');
     } else { showAdToast('[预览] 模拟分享成功'); onDone(); track('share', { slot: 'result', preview: 1 }); shareBusy = false; }
 }
+// ==================== 设置页（制作人 16:20 拍板：方案 A，仅在主界面有入口）====================
+// 只放真实可用的项：隐私政策调官方接口，关于显示版本。用户协议 / 备案号 / 联系邮箱待制作人给文本与号码再加，
+// 不留空占位（点了没反应比没有更糟）。
+function settingRows() {
+    const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
+    const defs = [
+        { key: 'privacy', label: '隐私保护指引', sub: '由微信平台提供，点击查看官方协议' },
+        { key: 'about', label: '关于', sub: '版本 v' + GAME_INFO.version }
+    ];
+    const h = 56;
+    return defs.map((d, i) => ({ key: d.key, label: d.label, sub: d.sub,
+        x: 40, y: TOP + 108 + i * (h + 10), w: screenWidth - 80, h }));
+}
+function settingTap(x, y) {
+    for (const b of settingRows()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            if (b.key === 'privacy') {
+                // 官方口径：隐私政策必须用 wx.openPrivacyContract 打开，不要自建 HTML（与 MP 后台声明不一致会驳回）
+                if (IS_WX && wx.openPrivacyContract) {
+                    wx.openPrivacyContract({ fail: () => { toastMsg = { text: '暂时打不开，请稍后再试', until: Date.now() + 1600 }; } });
+                } else {
+                    toastMsg = { text: '隐私政策需在微信内查看', until: Date.now() + 1600 };
+                }
+            } else if (b.key === 'about') {
+                toastMsg = { text: '制霸新手村的骷髅怪 · v' + GAME_INFO.version, until: Date.now() + 1800 };
+            }
+            return;
+        }
+    }
+    for (const b of settingBackButtons()) {
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { scene = 'menu'; return; }
+    }
+}
+function settingBackButtons() {
+    return [{ key: 'back', label: '返回', x: screenWidth / 2 - 90, y: screenHeight - Math.max(0, HUD_DY) - 72, w: 180, h: 44 }];
+}
+function drawSetting() {
+    const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
+    ctx.fillStyle = PAL.ink; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.strokeStyle = alpha(PAL.bronze, 0.32); ctx.lineWidth = 1;
+    rr(16, TOP, screenWidth - 32, screenHeight - TOP - 16, 12); ctx.stroke();
+    ctx.strokeStyle = alpha(PAL.bronze, 0.16);
+    rr(20, TOP + 4, screenWidth - 40, screenHeight - TOP - 24, 8); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = alpha(PAL.paper, 0.98); ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('设置', screenWidth / 2, TOP + 36);
+    ctx.fillStyle = alpha(PAL.bronze, 0.42); ctx.fillRect(screenWidth / 2 - 46, TOP + 92, 92, 1);
+    ctx.save(); ctx.translate(screenWidth / 2, TOP + 92.5); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = alpha(PAL.cinnabar, 0.85); ctx.fillRect(-2, -2, 4, 4); ctx.restore();
+
+    for (const b of settingRows()) {
+        const pressed = pressedLabel === b.label;
+        ctx.save();
+        if (pressed) ctx.globalAlpha = 0.82;
+        if (!drawSlice9('btn_outline', b.x, b.y, b.w, b.h, 12, 12, 12, 12)) {
+            ctx.strokeStyle = alpha(PAL.bronze, 0.35); ctx.lineWidth = 1.5;
+            rr(b.x + 0.75, b.y + 0.75, b.w - 1.5, b.h - 1.5, 6); ctx.stroke();
+        }
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = alpha(PAL.paper, 1); ctx.font = 'bold 16px sans-serif';
+        ctx.fillText(b.label, b.x + 18, b.y + b.h / 2 - 8);
+        ctx.fillStyle = alpha(PAL.paper, 0.55); ctx.font = '13px sans-serif';
+        ctx.fillText(clipToWidth(b.sub, b.w - 60, 13, ''), b.x + 18, b.y + b.h / 2 + 11);
+        // 右侧箭头（可点提示）
+        ctx.textAlign = 'right'; ctx.fillStyle = alpha(PAL.bronze, 0.6); ctx.font = '13px sans-serif';
+        ctx.fillText('›', b.x + b.w - 16, b.y + b.h / 2);
+        ctx.restore();
+        uiButtons.push({ key: b.key, label: b.label, x: b.x, y: b.y, w: b.w, h: b.h });
+    }
+    drawButton(settingBackButtons()[0], false);
+}
+
+// 图鉴滚动（D §12-1：320×568 上 20 件只画得下 13 件，剩下 7 件玩家永远看不到也点不到）
+let codexScroll = 0, codexDrag = null;
+const CODEX_ROW = 28;
+function codexListTop() { return 16 + Math.max(0, HUD_DY) + 92; }
+function codexListBottom() { return screenHeight - Math.max(0, HUD_DY) - 88; }
+function codexMaxScroll() {
+    return Math.max(0, ITEMS.length * CODEX_ROW - (codexListBottom() - codexListTop()));
+}
 function drawCodex() {
-    ctx.fillStyle = '#1a1c2c'; ctx.fillRect(0, 0, screenWidth, screenHeight);
-    ctx.fillStyle = '#ffc107'; ctx.textAlign = 'center'; ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('战利品图鉴', screenWidth / 2, 60);
+    const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
+    // v5.8.9 D 侧：底色回玄黑（旧 #1a1c2c 是色板外紫黑，违反红线 8）
+    ctx.fillStyle = PAL.ink; ctx.fillRect(0, 0, screenWidth, screenHeight);
+    // 整屏双描边框（外 1px 金 32% / 内衬 1px 金 16%），inset 16 / 内衬再缩 4 —— 与主界面同一套「铜边框」语言
+    ctx.strokeStyle = alpha(PAL.bronze, 0.32); ctx.lineWidth = 1;
+    rr(16, TOP, screenWidth - 32, screenHeight - TOP - 16, 12); ctx.stroke();
+    ctx.strokeStyle = alpha(PAL.bronze, 0.16);
+    rr(20, TOP + 4, screenWidth - 40, screenHeight - TOP - 24, 8); ctx.stroke();
+    // 标题：24px 宣纸 98%（旧 #ffc107 是第 5 色相）
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = alpha(PAL.paper, 0.98); ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('战利品图鉴', screenWidth / 2, TOP + 36);
     const got = ITEMS.filter(x => player.codex[x.id]).length;
-    ctx.fillStyle = '#b8c0cc'; ctx.font = '13px sans-serif';
-    ctx.fillText('已见过 ' + got + '/' + ITEMS.length + ' 种（颜色=最高品质价）', screenWidth / 2, 90);
-    let y = 136;
+    ctx.fillStyle = alpha(PAL.paper, 0.62); ctx.font = '13px sans-serif';
+    fitText('已见过 ' + got + '/' + ITEMS.length + ' 种 · 颜色 = 最高品质价', screenWidth / 2, TOP + 60, screenWidth - 56, 13, '');
+    // 金线 92 + 朱砂菱形（与 B/C 同一语言）
+    ctx.fillStyle = alpha(PAL.bronze, 0.42); ctx.fillRect(screenWidth / 2 - 46, TOP + 92, 92, 1);
+    ctx.save(); ctx.translate(screenWidth / 2, TOP + 92.5); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = alpha(PAL.cinnabar, 0.85); ctx.fillRect(-2, -2, 4, 4); ctx.restore();
+
+    const listTop = codexListTop(), listBot = codexListBottom();
+    const scroll = Math.max(0, Math.min(codexScroll, codexMaxScroll()));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(20, listTop - 4, screenWidth - 40, listBot - listTop + 8); ctx.clip();   // 滚动时行不溢出画框
+    let y = listTop - scroll + CODEX_ROW / 2;
     for (const item of ITEMS) {
         const n = player.codex[item.id] || 0;
         const seen = n > 0;
         const icol = seen ? QUALITY[item.qMax].color : '#4a4e56';
         // B3 第二批卡片底（v5.5.0）：六色空底按 qMax 九宫格绘制，装备图形叠加居中（切图未就绪则跳过，不影响原布局）
         // v5.8.0 U17：未获得也保留卡片底（品质线索留着），但整体压到 45% 透明度，与已获得一眼区分
-        if (seen) drawSlice9('codex_card_q' + item.qMax, 42 - 15, y - 15, 30, 30, 4, 4, 4, 4);
+        // 卡片中心 43（x 28..58），与 D 稿 D25a 同值
+        if (seen) drawSlice9('codex_card_q' + item.qMax, 28, y - 15, 30, 30, 4, 4, 4, 4);
         else {
             ctx.globalAlpha = 0.45;
-            drawSlice9('codex_card_q' + item.qMax, 42 - 15, y - 15, 30, 30, 4, 4, 4, 4);
+            drawSlice9('codex_card_q' + item.qMax, 28, y - 15, 30, 30, 4, 4, 4, 4);
             ctx.globalAlpha = 1;
         }
         // v5.8.0 U17：未获得只给问号 —— 旧版把 20 件真图真名全亮出来，图鉴的收集欲在开局就被剧透完
-        if (seen) drawItemIcon(item.id, 42, y, 11, icol);
+        if (seen) drawItemIcon(item.id, 43, y, 11, icol);
         else {
-            ctx.textAlign = 'center'; ctx.fillStyle = '#6b7099'; ctx.font = 'bold 15px sans-serif';
-            ctx.fillText('？', 42, y + 1);
+            ctx.textAlign = 'center'; ctx.fillStyle = alpha(PAL.paper, 0.45); ctx.font = 'bold 15px sans-serif';
+            ctx.fillText('？', 43, y + 1);
         }
-        ctx.textAlign = 'left';
-        ctx.fillStyle = seen ? QUALITY[item.qMax].color : '#5a6072';
+        // 名称左 / 价格右锚（旧版拼成一条长串，最坏样本 293 > 320 可用 260，直接溢出）
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = seen ? QUALITY[item.qMax].color : alpha(PAL.paper, 0.55);
         ctx.font = '13px sans-serif';
-        const topVal = item.base * QUALITY[item.qMax].mult;
-        ctx.fillText((seen ? item.name : '？？？') + '  白' + fmtMoney(item.base) + (item.qMax === 5 ? ' → 红' + fmtMoney(topVal) : ''), 64, y);
-        y += 28; if (y > screenHeight - 70) break;
+        const priceR = screenWidth - 28;                       // D25f 右锚 347（375）/ 292（320）
+        const priceTxt = seen
+            ? ('白' + fmtMoney(item.base) + (item.qMax === 5 ? ' → 红' + fmtMoney(item.base * QUALITY[item.qMax].mult) : ''))
+            : '';
+        ctx.font = '13px sans-serif';
+        const priceW = priceTxt ? ctx.measureText(priceTxt).width : 0;
+        const nameMax = (priceTxt ? priceR - priceW - 8 : priceR) - 66;
+        ctx.fillText(clipToWidth(seen ? item.name : '？？？', nameMax, 13, ''), 66, y);
+        if (priceTxt) {
+            // 未获得不显示价格（D §10-②，制作人裁：图鉴的欲望来自未知）
+            ctx.textAlign = 'right'; ctx.fillStyle = alpha(PAL.bronze, 0.92);
+            // 窄屏自缩下限 12px（D §8：只影响 320 上唯一 5 字 q5 名那 1 行）
+            let ps = 13; ctx.font = ps + 'px sans-serif';
+            while (ctx.measureText(priceTxt).width > priceR - 66 - 52 && ps > 12) { ps -= 1; ctx.font = ps + 'px sans-serif'; }
+            ctx.fillText(priceTxt, priceR, y);
+        }
+        y += CODEX_ROW;
+    }
+    ctx.restore();
+    // 滚动条（仅内容超出时给一条 2px 指示，不做拖动条本体）
+    const maxS = codexMaxScroll();
+    if (maxS > 0) {
+        const trackH = listBot - listTop, barH = Math.max(24, trackH * trackH / (ITEMS.length * CODEX_ROW));
+        const barY = listTop + (trackH - barH) * (scroll / maxS);
+        ctx.fillStyle = alpha(PAL.bronze, 0.22); ctx.fillRect(screenWidth - 12, listTop, 2, trackH);
+        ctx.fillStyle = alpha(PAL.bronze, 0.55); ctx.fillRect(screenWidth - 12, barY, 2, barH);
     }
     drawButton(codexButtons()[0], false);
 }
@@ -2290,6 +2478,7 @@ function render() {
     else if (scene === 'game') { drawGame(); if (refillPending) drawRefillPanel(); }
     else if (scene === 'result') drawResult();
     else if (scene === 'codex') drawCodex();
+    else if (scene === 'setting') drawSetting();
     else if (scene === 'rank') drawRank();
     drawToast();
 }
@@ -2307,25 +2496,46 @@ let touchStart = null;
 if (IS_WX) {
     wx.onTouchStart((e) => {
         const t = e.touches[0]; touchStart = { x: t.clientX, y: t.clientY, t: Date.now() };
+        if (scene === 'codex') codexDrag = { y: t.clientY, s: codexScroll, moved: false };   // 图鉴滚动起点
         const hb = hitUiButton(t.clientX, t.clientY);        // v5.3.0 按压态：命中即记录，切图 press 态生效
         pressedLabel = hb ? hb.label : null;
+    });
+    if (wx.onTouchMove) wx.onTouchMove((e) => {
+        if (scene !== 'codex' || !codexDrag || !e.touches || !e.touches[0]) return;
+        const dy = e.touches[0].clientY - codexDrag.y;
+        if (Math.abs(dy) > 6) codexDrag.moved = true;
+        if (codexDrag.moved) codexScroll = Math.max(0, Math.min(codexDrag.s - dy, codexMaxScroll()));
     });
     wx.onTouchEnd((e) => {
         if (!touchStart) return;
         const t = e.changedTouches[0];
         const longPress = (Date.now() - touchStart.t) > 420;
         pressedLabel = null;
+        if (codexDrag && codexDrag.moved) { codexDrag = null; touchStart = null; return; }   // 拖动不触发点击
         handleTap(t.clientX, t.clientY, longPress);
         touchStart = null;
     });
     if (wx.onTouchCancel) wx.onTouchCancel(() => { touchStart = null; pressedLabel = null; });
 } else {
-    canvas.addEventListener('mousedown', (e) => { const r = canvas.getBoundingClientRect(); touchStart = { x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now() }; pressedLabel = (hitUiButton(e.clientX - r.left, e.clientY - r.top) || {}).label || null; });
+    canvas.addEventListener('mousedown', (e) => {
+        const r = canvas.getBoundingClientRect();
+        touchStart = { x: e.clientX - r.left, y: e.clientY - r.top, t: Date.now() };
+        if (scene === 'codex') codexDrag = { y: e.clientY - r.top, s: codexScroll, moved: false };
+        pressedLabel = (hitUiButton(e.clientX - r.left, e.clientY - r.top) || {}).label || null;
+    });
+    canvas.addEventListener('mousemove', (e) => {
+        if (scene !== 'codex' || !codexDrag) return;
+        const r = canvas.getBoundingClientRect();
+        const dy = (e.clientY - r.top) - codexDrag.y;
+        if (Math.abs(dy) > 6) codexDrag.moved = true;
+        if (codexDrag.moved) codexScroll = Math.max(0, Math.min(codexDrag.s - dy, codexMaxScroll()));
+    });
     canvas.addEventListener('mouseup', (e) => {
         if (!touchStart) return;
         const r = canvas.getBoundingClientRect();
         const longPress = (Date.now() - touchStart.t) > 420 || e.button === 2;
         pressedLabel = null;
+        if (codexDrag && codexDrag.moved) { codexDrag = null; touchStart = null; return; }
         handleTap(e.clientX - r.left, e.clientY - r.top, longPress);
         touchStart = null;
     });
@@ -2333,7 +2543,7 @@ if (IS_WX) {
     window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (scene === 'game') scene = 'menu';
-        else if (scene === 'rank' || scene === 'codex') scene = 'menu';
+        else if (scene === 'rank' || scene === 'codex' || scene === 'setting') scene = 'menu';
     });
 }
 // ==================== 首次进入 ====================
