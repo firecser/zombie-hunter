@@ -329,7 +329,7 @@ ok(/const mBase1 = L\.monY \+ \(L\.compact \? 24 : 26\), mBase2 = L\.monY \+ \(L
 ok(/if \(hintOn\) \{ y \+= G_HINT; hintB = y \+ 13; y \+= HINTH; \}/.test(txt), '失败提示独立成段（18 高 + 前距 6/4），不再与清单抢空间');
 ok(/slice\(0, L\.rows\);/.test(txt), '清单按价值降序取 L.rows 行（行数由布局算，不写死 4）');
 console.log('== v5.8.4 新增：A 侧落码（E1 真源 / E3 容错 / 12 张切图接入）==');
-ok(/version: '5\.10\.[012]'/.test(txt), 'GAME_INFO.version ∈ 5.10.0–5.10.2');
+ok(/version: '5\.10\.[0-3]'/.test(txt), 'GAME_INFO.version ∈ 5.10.0–5.10.3');
 ok(/if \(dw <= 0 \|\| dh <= 0\) \{/.test(txt), 'E3 目标小于四角之和时不再 return false（旧版静默失效）');
 ok(/drawSlice9\.__degraded/.test(txt) && /console\.warn\('drawSlice9 目标尺寸不足/.test(txt), 'E3 退化只告警一次，可查');
 ok(/ctx\.drawImage\(im, l \+ \(sw - cw\) \/ 2, t \+ \(sh - chh\) \/ 2, cw, chh, x, y, w, h\);/.test(txt), 'E3 退化取源图中带拉伸（端头轻微变形但不丢整块）');
@@ -705,25 +705,37 @@ console.log('== v5.10.1 收口（UI §54.4：C 类可见路径 4 处 + 漏报 2 
     ok(['#2D332B', '#2d2f44', '#0f3460', '#22291F'].every(h => new RegExp(h, 'i').test(txt)),
         'A 类兜底 4 处仍在位（切图加载失败态，不清是 UI 裁定，不是漏清）');
 })();
-// ==================== v5.10.2：UI §56.3 切图换版 + §56.4 refill 版式裁定 ====================
-console.log('== v5.10.2（panel_default@v2 + refill 面板高随按钮数自适应）==');
+// ==================== v5.10.2–v5.10.3：UI §56.3 切图换版 + §58.3 refill 版式定稿 ====================
+console.log('== v5.10.2/3（panel_default@v2 + refill 面板高随颗数与有无灰字自适应）==');
 (() => {
     ok(/panel_default: 'images\/ui\/ui_common_panel_default@v2\.png'/.test(txt), 'panel_default 已指 @v2（旧 @v1 是蓝紫盘底）');
     const rp = txt.match(/const REFILL_P = \{([^}]+)\}/);
     ok(!!rp, '存在 REFILL_P 参数表（版式参数集中一处，禁止散落字面量）');
     const V = (k) => { const m = rp && rp[1].match(new RegExp('\\b' + k + ':\\s*([0-9.]+)')); return m ? Number(m[1]) : NaN; };
-    const titleC = V('titleC'), subC = V('subC'), grayC = V('grayC'), btnTop = V('btnTop'), btnH = V('btnH'), btnGap = V('btnGap'), padB = V('padB');
-    const H = (n) => btnTop + n * btnH + (n - 1) * btnGap + padB;
-    ok(H(1) === 212 && H(2) === 274 && H(3) === 336, `H_panel 公式与 UI §56.4 一致：1颗 ${H(1)} / 2颗 ${H(2)} / 3颗 ${H(3)}`);
-    ok(titleC === 26 && subC === 62 && grayC === 92 && btnTop === 142, `四个锚点 = 26/62/92/142（实取 ${titleC}/${subC}/${grayC}/${btnTop}）`);
+    const titleC = V('titleC'), subC = V('subC'), grayC = V('grayC');
+    const btnTopGray = V('btnTopGray'), btnTopNoGray = V('btnTopNoGray'), btnH = V('btnH'), btnGap = V('btnGap'), padB = V('padB');
+    const H = (n, top) => top + n * btnH + (n - 1) * btnGap + padB;
+    // 四态（UI §58.3）：3颗无灰 / 2颗无灰 / 1颗有灰 / 1颗无灰
+    const h3 = H(3, btnTopNoGray), h2 = H(2, btnTopNoGray), h1g = H(1, btnTopGray), h1 = H(1, btnTopNoGray);
+    ok(h3 === 306 && h2 === 244 && h1g === 212 && h1 === 182,
+        `四态 H 与 UI §58.3 一致：3颗 ${h3} / 2颗 ${h2} / 1颗有灰 ${h1g} / 1颗无灰 ${h1}`);
+    ok(titleC === 46 && subC === 82 && grayC === 112, `三个中心锚点 = 46/82/112（实取 ${titleC}/${subC}/${grayC}）`);
+    ok(btnTopGray === 142 && btnTopNoGray === 112, `按钮顶分档 = 有灰 ${btnTopGray} / 无灰 ${btnTopNoGray}`);
+    // 段间距节奏：标题→副标题 36；副标题→(灰字|按钮) 30
+    ok(subC - titleC === 36 && grayC - subC === 30 && btnTopGray - grayC === 30 && btnTopNoGray - subC === 30,
+        `段间距节奏：46→82=36 / 82→112=30 / 112→142=30 / 82→112=30（无灰）`);
     const seg = (name) => (txt.match(new RegExp('function ' + name + '\\([^)]*\\)[\\s\\S]*?\\n\\}')) || [''])[0]
         .split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-    const drawSeg = seg('drawRefillPanel'), btnSeg = seg('refillButtons');
-    ok(!/screenHeight \/ 2 [+-]/.test(drawSeg), 'drawRefillPanel 内无 screenHeight/2± 写死（UI §56.4 第 2 条：内容相对面板顶）');
+    const drawSeg = seg('drawRefillPanel'), btnSeg = seg('refillButtons'), rectSeg = seg('refillPanelRect'), topSeg = seg('refillBtnTop');
+    ok(/function refillHasGray\(\) \{ return refillUsed >= REFILL_MAX; \}/.test(txt), '灰字条件抽成 refillHasGray()（绘制与高度同源）');
+    ok(/refillHasGray\(\) \? REFILL_P\.btnTopGray : REFILL_P\.btnTopNoGray/.test(topSeg), 'refillBtnTop() 按有无灰字分档（142/112）');
+    ok(/if \(refillHasGray\(\)\) \{/.test(drawSeg), 'drawRefillPanel 的灰字判定走 refillHasGray()，不另写条件');
+    ok(!/screenHeight \/ 2 [+-]/.test(drawSeg), 'drawRefillPanel 内无 screenHeight/2± 写死（内容相对面板顶）');
     ok(/R\.y \+ REFILL_P\.titleC/.test(drawSeg) && /R\.y \+ REFILL_P\.subC/.test(drawSeg) && /R\.y \+ REFILL_P\.grayC/.test(drawSeg), '三行文字锚点全走 R.y + REFILL_P.*');
-    ok(/drawSlice9\('panel_popup', R\.x, R\.y, R\.w, R\.h, 12, 12, 12, 12\)/.test(drawSeg), '面板 drawSlice9 用 R.w/R.h（不再写死 340×350）');
+    ok(/drawSlice9\('panel_popup', R\.x, R\.y, R\.w, R\.h, 12, 12, 12, 12\)/.test(drawSeg), '面板 drawSlice9 用 R.w/R.h（不写死 340×350）');
     ok(/function refillPlan\(\)/.test(txt) && /function refillPanelRect\(\)/.test(txt), 'refillPlan / refillPanelRect / refillButtons 三层分离');
-    ok(/const R = refillPanelRect\(\)/.test(btnSeg) && /R\.y \+ REFILL_P\.btnTop/.test(btnSeg), 'refillButtons 的 y 由面板矩形算出（热区随绘制，UI §56.4 第 3 条）');
+    ok(/refillBtnTop\(\)/.test(rectSeg), '面板高用 refillBtnTop()（不是写死 142）');
+    ok(/const R = refillPanelRect\(\)/.test(btnSeg) && /R\.y \+ refillBtnTop\(\)/.test(btnSeg), 'refillButtons 的 y 由面板矩形 + refillBtnTop() 算出（热区随绘制）');
     ok(!/screenHeight \/ 2/.test(btnSeg), 'refillButtons 内无 screenHeight/2 残留（热区不会留在旧位置）');
     ok(/refillUsed < refillAdMax\(\) && !shareReviveUsed/.test(txt) && /!shareReviveUsed && refillUsed === 0/.test(txt), '广告/分享互斥规则未被动过（只改坐标）');
 })();

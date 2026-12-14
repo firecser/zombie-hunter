@@ -277,7 +277,7 @@ function hitUiButton(x, y) {
 // ==================== 游戏信息 ====================
 const GAME_INFO = {
     name: '制霸新手村的骷髅怪',
-    version: '5.10.2',    developer: '郭晓宇',
+    version: '5.10.3',    developer: '郭晓宇',
     email: 'firecser@163.com',
     icp: '',                     // 备案号（如「粤ICP备2024000000号-1A」）。留空则设置页不显示该行——不画空占位
     description: '猎杀新手村的骷髅怪，夺取装备带出村庄，追求单局带出价值更高。'
@@ -834,9 +834,13 @@ function keepRateNow() {
     return Math.min(1, KEEP_BASE + KEEP_PROGRESS * (foundCount / Math.max(1, totalSkulls)));
 }
 // 行动力耗尽面板：补给（广告，自愿）或结算带出
-// v5.10.2 版式（UI §56.4 裁定「面板高随按钮数自适应」）：参数归 UI（具名间距），坐标实现归工程。
+// v5.10.2 版式（UI §56.4 / §58.3 定稿「面板高随按钮数自适应」）：参数归 UI（具名间距），坐标实现归工程。
 // 改动只许动 REFILL_P 这几个数，禁止在 drawRefillPanel / refillButtons 里另写坐标字面量。
-const REFILL_P = { w: 340, titleC: 26, subC: 62, grayC: 92, btnTop: 142, btnW: 220, btnH: 50, btnGap: 12, padB: 20 };
+// v5.10.3 版式（UI §58.3 定稿）：锚点全按「文字中心」定义，第一按钮顶按有无灰字分档。
+const REFILL_P = { w: 340, titleC: 46, subC: 82, grayC: 112, btnTopGray: 142, btnTopNoGray: 112, btnW: 220, btnH: 50, btnGap: 12, padB: 20 };
+// 灰字（今日补给已用完）只在广告次数用尽时出；它决定第一按钮顶是 142（有）还是 112（无）——单一真源
+function refillHasGray() { return refillUsed >= REFILL_MAX; }
+function refillBtnTop() { return refillHasGray() ? REFILL_P.btnTopGray : REFILL_P.btnTopNoGray; }
 // 只决定「有几颗、什么字」，不碰坐标——坐标要等面板高算完（面板高又取决于颗数，先有鸡还是先有蛋）
 function refillPlan() {
     const btns = [];
@@ -846,10 +850,10 @@ function refillPlan() {
     btns.push({ key: 'settle', label: '结算带出' });
     return btns;
 }
-// H_panel = btnTop + n×btnH + (n−1)×btnGap + padB → 1颗=212 / 2颗=274 / 3颗=336（UI §56.4 公式）
+// H_panel = btnTop + n×btnH + (n−1)×btnGap + padB → 四态 306/244/212/182（UI §58.3）
 function refillPanelRect() {
     const n = refillPlan().length;
-    const h = REFILL_P.btnTop + n * REFILL_P.btnH + (n - 1) * REFILL_P.btnGap + REFILL_P.padB;
+    const h = refillBtnTop() + n * REFILL_P.btnH + (n - 1) * REFILL_P.btnGap + REFILL_P.padB;
     return { x: screenWidth / 2 - REFILL_P.w / 2, y: screenHeight / 2 - h / 2, w: REFILL_P.w, h: h };
 }
 // 绘制与点击判定同调这一个函数（E1 单一真源：面板顶动，热区跟着动）
@@ -857,7 +861,7 @@ function refillButtons() {
     const R = refillPanelRect();
     return refillPlan().map((b, i) => Object.assign(b, {
         x: screenWidth / 2 - REFILL_P.btnW / 2, w: REFILL_P.btnW, h: REFILL_P.btnH,
-        y: R.y + REFILL_P.btnTop + i * (REFILL_P.btnH + REFILL_P.btnGap)
+        y: R.y + refillBtnTop() + i * (REFILL_P.btnH + REFILL_P.btnGap)
     }));
 }
 function endGame(win, cashout, fee) {
@@ -2624,7 +2628,7 @@ function drawToast() {
 // 行动力耗尽面板（叠在棋盘上）：补给或结算，按钮布局与点击同一来源
 function drawRefillPanel() {
     ctx.fillStyle = 'rgba(28,36,30,0.86)'; ctx.fillRect(0, 0, screenWidth, screenHeight);   // v5.10.0 遮罩=PAL.ink 86%
-    // v5.10.2 版式（UI §56.4）：面板高随按钮数自适应 212/274/336（原写死 350，1 颗时下方空 144px）
+    // v5.10.3 版式（UI §58.3）：面板高随按钮数 + 有无灰字自适应 → 3颗306 / 2颗244 / 1颗有灰212 / 1颗无灰182
     // 内容一律相对面板顶算 —— 面板始终以 screenHeight/2 为心，状态切换不横跳
     const R = refillPanelRect();
     drawSlice9('panel_popup', R.x, R.y, R.w, R.h, 12, 12, 12, 12);
@@ -2635,7 +2639,7 @@ function drawRefillPanel() {
     // v5.10.1 收口（UI §54.4 补漏）：#cfd8dc → 宣纸 88%（10.30:1，视觉等价、版内）
     ctx.fillStyle = '#D4D0C2'; ctx.font = '14px sans-serif';
     ctx.fillText('已猎杀 ' + foundCount + '/' + totalSkulls + ' 只 · 战利品 ' + fmtMoney(runValue), screenWidth / 2, R.y + REFILL_P.subC);
-    if (refillUsed >= REFILL_MAX) {
+    if (refillHasGray()) {
         // v5.10.1 收口（UI §54.4 C 类②）：#6b7099 蓝紫 3.33:1 不达标 → #8F8F84 宣纸 55%（4.87:1）
         ctx.fillStyle = '#8F8F84'; ctx.font = '12px sans-serif';
         ctx.fillText('今日补给已用完', screenWidth / 2, R.y + REFILL_P.grayC);
