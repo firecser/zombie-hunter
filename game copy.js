@@ -547,6 +547,14 @@ let hoverCell = null;
 
 // ==================== IAA 广告模块（原文复用，已验证稳定）====================
 const AD_UNIT_ID = 'adunit-d8eb7685a648ebc1';
+// 广告场景分析（微信官方 step1/step2；step3 传参关闭，功能优先。发行简报 §82.7.1 唯一权威口径）
+const AD_BRANCH = {
+    refill:      'BCBgAAoXHx5d00p_2JkR__',
+    daily_chest: 'BCBgAAoXHx5d00p_2JkR_w',
+    double_gold: 'BCBgAAoXHx5d00p_2JkR_x'
+};
+const USE_SCENE_SHOW_ARGS = false;   // 部分基础库传参后实测播完不发奖/拉不起广告，保持 ad.show() 无参
+let dailyChestExposedDay = '';       // 每日宝箱曝光去重：同一天仅上报一次
 const AD_WATCHDOG_MS = 90000;
 let rewardedAd = null;
 let adOpen = false, adStartAt = 0, adCtx = null, lastAdEndAt = 0;
@@ -562,6 +570,19 @@ function track(event, params) {
     } catch (e) {}
 }
 function reportBranch(slot, dim) { track('branch_' + slot, { dim }); }
+
+// v5.10.4 广告场景分析官方链路：与自定义分析 reportBranch 并行，互不替代
+function sceneBranchDim() {
+    const n = Number(curDiff) + 1;
+    return (Number.isInteger(n) && n >= 1 && n <= 100) ? String(n) : '1';
+}
+function reportSceneBranch(slot, eventType) {
+    try {
+        const branchId = AD_BRANCH[slot];
+        if (!branchId || !IS_WX || !wx.reportUserBehaviorBranchAnalytics) return;
+        wx.reportUserBehaviorBranchAnalytics({ branchId, branchDim: sceneBranchDim(), eventType });
+    } catch (e) {}
+}
 
 // v5.2.0 分享归因：从 wx 启动/前台参数读取 src=share，区分自然量与分享来源
 let launchQuery = {};
@@ -645,6 +666,7 @@ function showRewardedAd(onReward, slot) {
     adOpen = true; adStartAt = Date.now();
     adCtx = { slot: slot || 'unknown', onReward };
     reportBranch(slot || 'unknown', curDiff + 1);
+    reportSceneBranch(slot, 2);   // step2：点进 showRewardedAd 时上报，与自定义分析并行
     track('ad_show', { slot: slot || 'unknown', diff: curDiff });
     if (ad && ad.show) {
         ad.show().catch(() => {
@@ -798,6 +820,7 @@ function openCell(r, c) {
     AudioFX.dig();
     if (stepsLeft <= 0 && foundCount < totalSkulls && !tut) {
         refillPending = true;   // 行动力耗尽：弹出补给/结算面板（自愿看广告，或结算带出）
+        reportSceneBranch('refill', 1);   // step1：行动力耗尽补给面板弹出
         track('steps_out', { diff: modeKey(), found: foundCount, run: runValue });
     }
 }
@@ -928,6 +951,8 @@ function endGame(win, cashout, fee) {
         }
     } catch (e) {}
     track('game_end', { diff: modeKey(), win: win ? 1 : 0, cashout: cashout ? 1 : 0, fee: outcome.fee || 0, sec: elapsed, run: runValue, got: finalVal, steps: stepsTotal - stepsLeft, found: foundCount });
+    // step1：结算页「战利品翻倍」按钮出现（条件与 resultButtonDefs 一致，每局只报一次）
+    if (gameOverWin && !(outcome && outcome.cashout) && !doubleGoldUsed) reportSceneBranch('double_gold', 1);
     if (!win && !cashout) track('near_miss', { kv: 2, diff: modeKey(), remain: totalSkulls - foundCount, rate: Math.round(outcome.rate * 100) }); // kv=2: v5.6.0 方案C口径（此前 kv 缺省=1：最贵必保口径），跨版本对比须分桶
 }
 function cashOut() {
@@ -1530,6 +1555,12 @@ function drawMenu() {
     // v5.7.7 主界面精简（§32.4 拍板 5）：去掉标题/副标题/骷髅头，改画共用背景图
     // v5.8.9 D 侧定稿：按钮换 A 族 + 底部三颗等分 + 货币色回四色板 + 设置齿轮
     drawMenuBg();
+    // step1：主界面每日宝箱可领时上报曝光，按天去重（每天至多一次）
+    const chestDay = new Date().toDateString();
+    if (player.dailyLast !== chestDay && dailyChestExposedDay !== chestDay) {
+        dailyChestExposedDay = chestDay;
+        reportSceneBranch('daily_chest', 1);
+    }
     const SAFE = Math.max(0, HUD_DY), TOP = 16 + SAFE;
     // 设置齿轮（先画，避免被按钮衬底覆盖）
     drawMenuGear();
