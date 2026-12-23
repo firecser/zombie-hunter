@@ -1621,7 +1621,7 @@ function drawOpBar() {
     // 洞察（主行动：实底匾 + 眼形图标 + ×N）。无库存时压暗但保持可点——点了会明确告知「没有洞察符」
     // v5.8.5：45% 整颗压会把青铜金外描边一起压到 1.86:1（连"这里有个按钮"都读不出），改分层：
     //   底图 0.79 → 描边 3.09:1（≥3:1 非文字组件底线）、填充 15.8%（他要 12%，位图做不到更细）
-    //   图标/文字 0.62 → 宣纸 5.82:1、金 3.66:1
+    //   图标/文字 0.62 → 宣纸：有库存 10.92:1 / 无库存 5.20:1（UI §67.3 实算口径）
     // 若将来要严格 12%，需设计师出 ui_btn_plaque_dim@v1（预压好的位图），代码不再动。
     ctx.save(); ctx.globalAlpha = dim('洞察') * (n > 0 ? 1 : 0.79);
     if (!drawSlice9('btn_plaque', L.insight.x, L.insight.y, L.insight.w, L.insight.h, 16, 14, 16, 14)) {
@@ -1634,7 +1634,7 @@ function drawOpBar() {
     const ivTxt = '×' + n, ivW = ctx.measureText(ivTxt).width;
     const grpW = 20 + 6 + ivW, gx = L.insight.x + (L.insight.w - grpW) / 2, gy = L.insight.y + L.insight.h / 2;
     drawSlice('icon_insight', gx, gy - 10, 20, 20);
-    ctx.fillStyle = PAL.ink;
+    ctx.fillStyle = PAL.paper;   // UI §67：深底匾上黑字读不出，数量文字回归宣纸，与图标同源同权重
     ctx.fillText(ivTxt, gx + 26, gy);
     ctx.restore();
 

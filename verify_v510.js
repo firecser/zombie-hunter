@@ -374,7 +374,7 @@ ok(/function mixHex\(a, b, t\)/.test(txt) && /function valueColor\(rate\) \{ ret
     ok(bad === 0, '三档数值色对玄黑底 6.37 / 7.96 / 11.37，全部过 13px 文字 4.5:1 底线');
 })();
 ok(/globalAlpha = dim\('洞察'\) \* \(n > 0 \? 1 : 0\.79\)/.test(txt), '洞察底图压到 0.79（描边 3.09:1 >= 非文字组件 3:1；旧 0.45 只有 1.86:1）');
-ok(/globalAlpha = dim\('洞察'\) \* \(n > 0 \? 1 : 0\.62\)/.test(txt), '洞察图标/文字单独 0.62（宣纸 5.82:1 / 金 3.66:1），不与底图共用 alpha');
+ok(/globalAlpha = dim\('洞察'\) \* \(n > 0 \? 1 : 0\.62\)/.test(txt) && /drawSlice\('icon_insight'[^;]*;[\s\S]{0,120}?ctx\.fillStyle = PAL\.paper;/.test(txt), '洞察图标/文字单独 0.62 且 ×N 回归宣纸 PAL.paper（UI §67.3：有库存 10.92:1 / 无库存 5.20:1），不与底图共用 alpha');
 ok((txt.match(/dim\('洞察'\)/g) || []).length === 2, '洞察分两层各存一次 globalAlpha（压暗语义正确，无第三处漏压）');
 ok(!/n > 0 \? 1 : 0\.45/.test(txt), '旧的 45% 整颗压彻底清除（不留两套口径）');
 ok(!/ctx\.fillStyle = rc;[\s\S]{0,120}?Math\.round\(rate \* 100\)/.test(txt), '保底数值不再直接用条端点色（rc 只留给 fallback 与条）');
