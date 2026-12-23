@@ -739,6 +739,9 @@ console.log('== v5.10.2/3（panel_default@v2 + refill 面板高随颗数与有�
     ok(!/screenHeight \/ 2/.test(btnSeg), 'refillButtons 内无 screenHeight/2 残留（热区不会留在旧位置）');
     ok(/refillUsed < refillAdMax\(\) && !shareReviveUsed/.test(txt) && /!shareReviveUsed && refillUsed === 0/.test(txt), '广告/分享互斥规则未被动过（只改坐标）');
 })();
+console.log('== v5.10.4 胶囊菜单三项开启（转发给朋友 / 分享到朋友圈 / 复制链接）==');
+ok(/if \(IS_WX && wx\.showShareMenu\) wx\.showShareMenu\(\{ menus: \['shareAppMessage', 'shareTimeline'\] \}\)/.test(txt), '主动 showShareMenu 开启转发与朋友圈两项（默认置灰）');
+ok(/if \(IS_WX && wx\.onShareAppMessage\) wx\.onShareAppMessage\(/.test(txt) && /if \(IS_WX && wx\.onShareTimeline\) wx\.onShareTimeline\(/.test(txt) && /query: 'src=share&from=timeline'/.test(txt), 'onShareAppMessage + onShareTimeline 均注册且带 src=share 归因（复制链接随转发启用）');
 console.log('== 结论 ==');
 console.log(`  通过 ${pass} / 失败 ${fail}`);
 process.exit(fail ? 1 : 0);

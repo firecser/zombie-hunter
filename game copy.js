@@ -601,10 +601,21 @@ function noteShareOpen(q, phase) {
     track('share_entry', { src: 'share', lv: q.lv || '', first_open: firstOpenFlag }); // v5.2.1 发行方口径：来源/关卡/是否首次打开
 }
 try { if (IS_WX && wx.onShow) wx.onShow(res => noteShareOpen(res && res.query, 'show')); } catch (e) {}
+// 胶囊「...」菜单三项（转发给朋友 / 分享到朋友圈 / 复制链接）默认置灰：
+// 主动调 showShareMenu 开启分享菜单；复制链接无独立开关，随转发启用（官方社区口径）
+try {
+    if (IS_WX && wx.showShareMenu) wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
+} catch (e) {}
 try {
     if (IS_WX && wx.onShareAppMessage) wx.onShareAppMessage(() => ({
         title: '来新手村猎杀骷髅怪，比比谁带出的战利品更值钱',
         query: 'src=share&from=menu'
+    }));
+} catch (e) {}
+try {
+    if (IS_WX && wx.onShareTimeline) wx.onShareTimeline(() => ({
+        title: '来新手村猎杀骷髅怪，比比谁带出的战利品更值钱',
+        query: 'src=share&from=timeline'
     }));
 } catch (e) {}
 
